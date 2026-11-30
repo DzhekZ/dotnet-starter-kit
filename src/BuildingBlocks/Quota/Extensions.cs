@@ -1,3 +1,4 @@
+using FSH.Framework.Core.Common;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,6 +9,9 @@ namespace FSH.Framework.Quota;
 
 public static class Extensions
 {
+    private const string InvalidPeriodCounterRetentionDaysMessage =
+        "QuotaOptions:PeriodCounterRetentionDays must be zero or greater.";
+
     /// <summary>
     /// Registers the quota service. Uses Redis-backed counters when <see cref="QuotaOptions.Redis"/>
     /// is configured; otherwise falls back to a per-process in-memory counter (development/tests
@@ -18,11 +22,24 @@ public static class Extensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        // The KeyPrefix fallback is applied to BOTH views of the options — the bound IOptions and the
+        // singleton the quota services take — so they never disagree.
         services
             .AddOptions<QuotaOptions>()
-            .BindConfiguration(nameof(QuotaOptions));
+            .BindConfiguration(nameof(QuotaOptions))
+            .Validate(HasValidPeriodCounterRetentionDays, InvalidPeriodCounterRetentionDaysMessage)
+            .ValidateOnStart()
+            .PostConfigure(options => InheritCachingKeyPrefix(options, configuration));
 
         var quotaOptions = configuration.GetSection(nameof(QuotaOptions)).Get<QuotaOptions>() ?? new QuotaOptions();
+        InheritCachingKeyPrefix(quotaOptions, configuration);
+        if (!HasValidPeriodCounterRetentionDays(quotaOptions))
+        {
+            throw new InvalidOperationException(InvalidPeriodCounterRetentionDaysMessage);
+        }
+
+        // Fail at startup, not on the first quota check, when the prefix is not a valid Redis key prefix.
+        _ = RedisKeyPrefix.Normalize(quotaOptions.KeyPrefix);
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(quotaOptions);
@@ -56,6 +73,21 @@ public static class Extensions
         services.AddTransient<QuotaEnforcementMiddleware>();
 
         return services;
+    }
+
+    private static bool HasValidPeriodCounterRetentionDays(QuotaOptions options) =>
+        options.PeriodCounterRetentionDays >= 0;
+
+    /// <summary>
+    /// Quota counters live under <c>CachingOptions:KeyPrefix</c> unless <c>QuotaOptions:KeyPrefix</c>
+    /// overrides it (quota may point at its own Redis).
+    /// </summary>
+    private static void InheritCachingKeyPrefix(QuotaOptions options, IConfiguration configuration)
+    {
+        if (string.IsNullOrEmpty(options.KeyPrefix))
+        {
+            options.KeyPrefix = configuration[RedisKeyPrefix.ConfigurationKey];
+        }
     }
 
     /// <summary>

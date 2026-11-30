@@ -47,8 +47,7 @@ public sealed class GetAuditByIdQueryHandler : IQueryHandler<GetAuditByIdQuery, 
         JsonElement payload;
         try
         {
-            using var document = JsonDocument.Parse(record.PayloadJson);
-            payload = document.RootElement.Clone();
+            payload = JsonElement.Parse(record.PayloadJson);
         }
         catch (JsonException ex)
         {
