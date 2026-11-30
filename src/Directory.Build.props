@@ -15,9 +15,7 @@
 		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
 		<CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
 		<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
-		<!-- Pinned, not "latest": a newer SDK must not add analyzer rules that TreatWarningsAsErrors
-		     turns into build failures in a project that built yesterday. Raise it deliberately. -->
-		<AnalysisLevel>10.0</AnalysisLevel>
+		<AnalysisLevel>latest</AnalysisLevel>
 		<AnalysisMode>AllEnabledByDefault</AnalysisMode>
 
 		<!-- Docs -->
