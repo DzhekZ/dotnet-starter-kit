@@ -136,12 +136,12 @@ public class SmtpMailService(IOptions<MailOptions> settings, ILogger<SmtpMailSer
         try
         {
             await client.ConnectAsync(_settings.Smtp!.Host!, _settings.Smtp.Port, _settings.Smtp.Security, ct);
-            
+
             if (!string.IsNullOrWhiteSpace(_settings.Smtp.UserName) && !string.IsNullOrWhiteSpace(_settings.Smtp.Password))
             {
                 await client.AuthenticateAsync(_settings.Smtp.UserName, _settings.Smtp.Password, ct);
             }
-            await client.SendAsync(email, ct);
+            await client.SendAsync(new MailKit.SendRequest(email), ct);
         }
         // Broad catch is intentional: any SMTP failure (auth, network, protocol) is logged
         // and wrapped in a consistent exception for callers.
