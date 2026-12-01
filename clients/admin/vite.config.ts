@@ -52,6 +52,9 @@ export default defineConfig(({ mode }) => {
         },
         "/openapi": { target: apiBase, changeOrigin: true, secure: false },
         "/scalar": { target: apiBase, changeOrigin: true, secure: false },
+        // Hangfire dashboard (server-rendered by the API, Basic auth). The admin has no /jobs route,
+        // so the sidebar link `${apiBase}/jobs` (apiBase "" in dev) must reach the API through here.
+        "/jobs": { target: apiBase, changeOrigin: true, secure: false },
       },
     },
   };

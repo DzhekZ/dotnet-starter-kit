@@ -80,6 +80,8 @@ export default defineConfig(({ mode }) => {
         // dashboard's /system/health page 404s in dev because Vite serves
         // the request itself instead of proxying to the API.
         "/health": { target: apiBase, changeOrigin: true, secure: false },
+        // Hangfire dashboard (server-rendered by the API, Basic auth) at the root, like /health.
+        "/jobs": { target: apiBase, changeOrigin: true, secure: false },
       },
     },
   };
