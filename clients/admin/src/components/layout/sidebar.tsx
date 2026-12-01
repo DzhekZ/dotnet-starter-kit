@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ArrowUpRight, ChevronDown, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { env } from "@/env";
 import { useAuth } from "@/auth/use-auth";
 import {
   findSectionForPath,
@@ -357,6 +358,14 @@ function AccordionSection({
 // collapsed-mode icon stacks.
 // ─────────────────────────────────────────────────────────────────────────────
 
+const navItemBase = cn(
+  "group/nav relative flex h-9 items-center gap-3 rounded-md text-sm font-medium",
+  "transition-colors duration-[var(--duration-fast)] ease-[var(--ease-out-cubic)]",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]",
+);
+const navItemIdle =
+  "text-[var(--color-muted-foreground)] hover:bg-[var(--color-accent)] hover:text-[var(--color-foreground)]";
+
 function NavItemLink({
   item,
   collapsed,
@@ -371,6 +380,32 @@ function NavItemLink({
   const { t } = useTranslation("nav");
   const Icon = item.icon;
   const label = t(item.label);
+
+  // A page the API serves itself (e.g. the Hangfire dashboard): a plain link to the API origin in
+  // a new tab. In dev apiBase is "" and the Vite proxy forwards the path to the API.
+  if (item.external) {
+    return (
+      <a
+        href={`${env.apiBase}${item.to}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={collapsed ? label : undefined}
+        aria-label={collapsed ? label : undefined}
+        onClick={onNavigate}
+        className={cn(navItemBase, navItemIdle, collapsed ? "justify-center px-0" : "px-3")}
+      >
+        <Icon className="h-4 w-4 shrink-0" aria-hidden />
+        {!collapsed && (
+          <>
+            <span className="whitespace-nowrap">{label}</span>
+            <ArrowUpRight className="ml-auto h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden />
+          </>
+        )}
+        {collapsed && <NavTooltip label={label} />}
+      </a>
+    );
+  }
+
   return (
     <NavLink
       to={item.to}
@@ -380,12 +415,8 @@ function NavItemLink({
       onClick={onNavigate}
       className={({ isActive }) =>
         cn(
-          "group/nav relative flex h-9 items-center gap-3 rounded-md text-sm font-medium",
-          "transition-colors duration-[var(--duration-fast)] ease-[var(--ease-out-cubic)]",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]",
-          isActive
-            ? "bg-[var(--color-primary-soft)] text-[var(--color-primary)]"
-            : "text-[var(--color-muted-foreground)] hover:bg-[var(--color-accent)] hover:text-[var(--color-foreground)]",
+          navItemBase,
+          isActive ? "bg-[var(--color-primary-soft)] text-[var(--color-primary)]" : navItemIdle,
           collapsed ? "justify-center px-0" : "px-3",
         )
       }
@@ -407,22 +438,26 @@ function NavItemLink({
           {!collapsed && <span className="whitespace-nowrap">{label}</span>}
 
           {/* Tooltip in collapsed mode */}
-          {collapsed && (
-            <span
-              role="tooltip"
-              className={cn(
-                "pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 whitespace-nowrap",
-                "rounded-md border border-[var(--color-border)] bg-[var(--color-popover)] px-2 py-1",
-                "text-xs text-[var(--color-popover-foreground)] shadow-[var(--shadow-md)]",
-                "opacity-0 transition-opacity duration-[var(--duration-fast)] ease-[var(--ease-out-cubic)]",
-                "group-hover/nav:opacity-100 group-focus-visible/nav:opacity-100",
-              )}
-            >
-              {label}
-            </span>
-          )}
+          {collapsed && <NavTooltip label={label} />}
         </>
       )}
     </NavLink>
+  );
+}
+
+function NavTooltip({ label }: { label: string }) {
+  return (
+    <span
+      role="tooltip"
+      className={cn(
+        "pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 whitespace-nowrap",
+        "rounded-md border border-[var(--color-border)] bg-[var(--color-popover)] px-2 py-1",
+        "text-xs text-[var(--color-popover-foreground)] shadow-[var(--shadow-md)]",
+        "opacity-0 transition-opacity duration-[var(--duration-fast)] ease-[var(--ease-out-cubic)]",
+        "group-hover/nav:opacity-100 group-focus-visible/nav:opacity-100",
+      )}
+    >
+      {label}
+    </span>
   );
 }
