@@ -10,5 +10,6 @@
   "webhooks": "Webhooks",
   "audits": "Auditorias",
   "health": "Integridade",
+  "jobs": "Tarefas em segundo plano",
   "settings": "Configurações"
 }

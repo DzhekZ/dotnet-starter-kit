@@ -2,6 +2,7 @@ import {
   Activity,
   Building2,
   LayoutDashboard,
+  ListChecks,
   Receipt,
   ScrollText,
   Settings,
@@ -30,6 +31,11 @@ export type NavSpec = {
   icon: LucideIcon;
   /** One or more permissions the user must hold to see this item. */
   perms?: readonly string[];
+  /**
+   * A page the API serves itself, not a SPA route: `to` is a path on the API
+   * (`${env.apiBase}${to}`), opened in a new tab. Never "active".
+   */
+  external?: boolean;
 };
 
 /** A collapsible section that groups related NavSpecs. `caption` is a `nav` key. */
@@ -119,6 +125,13 @@ export const sections: NavSection[] = [
         label: "health",
         icon: Activity,
       },
+      {
+        // Hangfire dashboard, guarded by its own Basic auth (HangfireOptions).
+        to: "/jobs",
+        label: "jobs",
+        icon: ListChecks,
+        external: true,
+      },
     ],
   },
 ];
@@ -131,6 +144,7 @@ export function findSectionForPath(pathname: string): string | null {
   let bestLen = 0;
   for (const s of sections) {
     for (const item of s.items) {
+      if (item.external) continue;
       if (
         (item.to === "/" && pathname === "/") ||
         (item.to !== "/" && pathname.startsWith(item.to))
@@ -147,6 +161,7 @@ export function findSectionForPath(pathname: string): string | null {
 
 /** Returns true when the given NavSpec is the active route. */
 export function isNavItemActive(item: NavSpec, pathname: string): boolean {
+  if (item.external) return false;
   if (item.to === "/") return pathname === "/";
   return pathname === item.to || pathname.startsWith(`${item.to}/`);
 }
