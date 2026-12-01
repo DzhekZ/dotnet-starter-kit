@@ -10,5 +10,6 @@
   "webhooks": "Webhooks",
   "audits": "Audits",
   "health": "Health",
+  "jobs": "Background jobs",
   "settings": "Settings"
 }
