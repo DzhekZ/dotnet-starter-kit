@@ -77,7 +77,7 @@ public sealed class ExternalUserNameUniquenessTests
 
         attempted.ShouldNotBe(takenUserName);
         attempted.Length.ShouldBeLessThanOrEqualTo(20);
-        var suffix = attempted[(attempted.LastIndexOf('_') + 1)..];
+        var suffix = attempted[(attempted.LastIndexOf('_', StringComparison.OrdinalIgnoreCase) + 1)..];
         suffix.Length.ShouldBeGreaterThanOrEqualTo(MinimumRandomHexChars);
         suffix.ShouldAllBe(c => Uri.IsHexDigit(c));
     }
