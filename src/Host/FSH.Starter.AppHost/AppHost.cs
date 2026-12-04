@@ -1,4 +1,5 @@
 using Aspire.Hosting.ApplicationModel;
+using System.Net.Sockets;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -86,6 +87,22 @@ var s3Init = builder.AddContainer("rustfs-init", "amazon/aws-cli", "latest")
 
 var s3ApiEndpoint = rustfs.GetEndpoint("api");
 
+// Papercut SMTP container for email testing
+var papercut = builder.AddContainer("papercut", "jijiechen/papercut", "latest")
+  .WithEndpoint("smtp", e =>
+  {
+      e.TargetPort = 25;   // container port
+      e.Port = 25;         // host port
+      e.Protocol = ProtocolType.Tcp;
+      e.UriScheme = "smtp";
+  })
+  .WithEndpoint("ui", e =>
+  {
+      e.TargetPort = 37408;
+      e.Port = 37408;
+      e.UriScheme = "http";
+  });
+
 // DB migrator: applies pending migrations + seeds the root admin (admin@root.com), then exits; the API waits for its completion so it never starts against an unmigrated DB. Seed password is a dev-only default.
 var migrator = builder.AddDotnetProject($"{appPrefix}-db-migrator", "../FSH.Starter.DbMigrator/FSH.Starter.DbMigrator.csproj")
     .WithReference(postgres)
@@ -116,6 +133,7 @@ var api = builder.AddDotnetProject($"{appPrefix}-api", "../FSH.Starter.Api/FSH.S
     .WaitForCompletion(s3Init)
     .WaitForCompletion(migrator)
     //.WaitForCompletion(demoSeeder)
+    .WaitForCompletion(papercut)
     .WithExternalHttpEndpoints()
     .WithEnvironment("DatabaseOptions__Provider", "POSTGRESQL")
     .WithEnvironment("DatabaseOptions__ConnectionString", apiPgConnection)
@@ -134,6 +152,8 @@ var api = builder.AddDotnetProject($"{appPrefix}-api", "../FSH.Starter.Api/FSH.S
     .WithEnvironment("MailOptions__Smtp__UserName", "")
     .WithEnvironment("MailOptions__Smtp__Password", "")
     .WithEnvironment("MailOptions__Smtp__Security", "None")
+    // Papercut never answers QUIT: skip it instead of waiting for the timeout on every message.
+    .WithEnvironment("MailOptions__Smtp__SendQuit", "false")
     .WithEnvironment("Storage__Provider", "s3")
     .WithEnvironment("Storage__S3__Bucket", S3Bucket)
     .WithEnvironment("Storage__S3__Region", "us-east-1")

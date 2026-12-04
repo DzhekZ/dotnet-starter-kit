@@ -6,6 +6,7 @@ using FSH.Framework.Mailing.Services;
 using MailKit.Security;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Framework.Tests.Mailing;
@@ -17,7 +18,7 @@ public sealed class SmtpConnectionSecurityTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
 
-    private static ServiceProvider BuildProvider(int port, string? security)
+    private static ServiceProvider BuildProvider(int port, string? security, bool? sendQuit = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -29,6 +30,11 @@ public sealed class SmtpConnectionSecurityTests
         if (security is not null)
         {
             settings["MailOptions:Smtp:Security"] = security;
+        }
+
+        if (sendQuit is not null)
+        {
+            settings["MailOptions:Smtp:SendQuit"] = sendQuit.Value ? "true" : "false";
         }
 
         var services = new ServiceCollection();
@@ -84,6 +90,19 @@ public sealed class SmtpConnectionSecurityTests
         Should.Throw<InvalidOperationException>(() => options.Value);
     }
 
+    [Fact]
+    public void SendQuit_Should_DefaultToTrue_When_NotConfigured()
+    {
+        // Arrange
+        using var provider = BuildProvider(port: 587, security: null);
+
+        // Act
+        bool sendQuit = provider.GetRequiredService<IOptions<MailOptions>>().Value.Smtp!.SendQuit;
+
+        // Assert — every deployment configured before the option existed still says goodbye.
+        sendQuit.ShouldBeTrue();
+    }
+
     #endregion
 
     #region Connection
@@ -131,16 +150,70 @@ public sealed class SmtpConnectionSecurityTests
 
     #endregion
 
+    #region Disconnect
+
+    [Fact]
+    public async Task SendAsync_Should_Succeed_When_TheServerNeverAnswersQuit()
+    {
+        // Arrange — Papercut takes the message and then never answers QUIT. MailKit alone would wait two
+        // minutes and throw out of the finally block, failing a message that was delivered.
+        using var cts = new CancellationTokenSource(Timeout);
+        using var server = PlainSmtpServer.Start(cts.Token, answerQuit: false);
+        using var provider = BuildProvider(server.Port, security: "None");
+        var mail = new SmtpMailService(
+            provider.GetRequiredService<IOptions<MailOptions>>(),
+            NullLogger<SmtpMailService>.Instance)
+        {
+            QuitTimeout = TimeSpan.FromMilliseconds(300),
+        };
+
+        // Act
+        await mail.SendAsync(Request(), cts.Token);
+        IReadOnlyList<string> commands = await server.CompletedSessionAsync(cts.Token);
+
+        // Assert — delivered, the goodbye was attempted, and the unanswered QUIT did not fail the send.
+        server.Data.ShouldContain("Subject: Confirm your e-mail");
+        commands[^1].ShouldBe("QUIT");
+        cts.IsCancellationRequested.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task SendAsync_Should_CloseWithoutQuit_When_SendQuitIsFalse()
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource(Timeout);
+        using var server = PlainSmtpServer.Start(cts.Token, answerQuit: false);
+        using var provider = BuildProvider(server.Port, security: "None", sendQuit: false);
+        IMailService mail = provider.GetRequiredService<IMailService>();
+
+        // Act
+        await mail.SendAsync(Request(), cts.Token);
+        IReadOnlyList<string> commands = await server.CompletedSessionAsync(cts.Token);
+
+        // Assert — delivered, and the connection was simply closed: no QUIT to wait on.
+        server.Data.ShouldContain("Subject: Confirm your e-mail");
+        commands.ShouldNotContain("QUIT");
+    }
+
+    #endregion
+
     // One-connection SMTP server: greets, answers 250 to everything (so EHLO advertises no extension,
-    // STARTTLS included), takes one DATA block and ends on QUIT or when the client hangs up.
+    // STARTTLS included), takes one DATA block and ends on QUIT or when the client hangs up. With
+    // answerQuit = false it behaves like Papercut: QUIT gets no reply and the session lasts until the
+    // client closes the socket.
     private sealed class PlainSmtpServer : IDisposable
     {
         private readonly TcpListener _listener;
+        private readonly bool _answerQuit;
         private readonly List<string> _commands = [];
         private readonly StringBuilder _data = new();
         private Task _session = Task.CompletedTask;
 
-        private PlainSmtpServer(TcpListener listener) => _listener = listener;
+        private PlainSmtpServer(TcpListener listener, bool answerQuit)
+        {
+            _listener = listener;
+            _answerQuit = answerQuit;
+        }
 
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
@@ -148,11 +221,11 @@ public sealed class SmtpConnectionSecurityTests
 
         public bool ClientHungUp { get; private set; }
 
-        public static PlainSmtpServer Start(CancellationToken ct)
+        public static PlainSmtpServer Start(CancellationToken ct, bool answerQuit = true)
         {
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
-            var server = new PlainSmtpServer(listener);
+            var server = new PlainSmtpServer(listener, answerQuit);
             server._session = server.RunAsync(ct);
             return server;
         }
@@ -179,6 +252,11 @@ public sealed class SmtpConnectionSecurityTests
                     string verb = line.Split(' ', 2)[0].ToUpperInvariant();
                     if (verb == "QUIT")
                     {
+                        if (!_answerQuit)
+                        {
+                            continue;
+                        }
+
                         await writer.WriteLineAsync("221 bye".AsMemory(), ct);
                         return;
                     }
