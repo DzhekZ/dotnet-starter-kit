@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using MailKit;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -142,7 +143,7 @@ public class SmtpMailService(IOptions<MailOptions> settings, ILogger<SmtpMailSer
             {
                 await client.AuthenticateAsync(_settings.Smtp.UserName, _settings.Smtp.Password, ct);
             }
-            await client.SendAsync(new MailKit.SendRequest(email), ct);
+            await client.SendAsync(new SendRequest(email), ct);
         }
         // Broad catch is intentional: any SMTP failure (auth, network, protocol) is logged
         // and wrapped in a consistent exception for callers.
@@ -153,7 +154,36 @@ public class SmtpMailService(IOptions<MailOptions> settings, ILogger<SmtpMailSer
         }
         finally
         {
-            await client.DisconnectAsync(true, ct);
+            await DisconnectAsync(client, ct);
+        }
+    }
+
+    // How long the polite QUIT may wait for the server's 221. MailKit's own default is two minutes.
+    internal TimeSpan QuitTimeout { get; init; } = TimeSpan.FromSeconds(5);
+
+    // Best effort: by the time this runs the message is either delivered or already failed, so the
+    // goodbye must never turn a delivered message into an error, nor hold the caller for minutes.
+    // Some local catchers (Papercut) never answer QUIT; SendQuit = false skips it, and disposing the
+    // client closes the socket either way.
+    private async Task DisconnectAsync(SmtpClient client, CancellationToken ct)
+    {
+        if (!_settings.Smtp!.SendQuit || !client.IsConnected)
+        {
+            return;
+        }
+
+        using var quitCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        quitCts.CancelAfter(QuitTimeout);
+        try
+        {
+            await client.DisconnectAsync(true, quitCts.Token);
+        }
+        // A failed goodbye (our timeout, a dropped socket, a protocol or command error, a connection
+        // that closed meanwhile) changes nothing about the outcome of the send.
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutException or IOException or SocketException
+            or ProtocolException or CommandException or ServiceNotConnectedException)
+        {
+            _logger.LogWarning(ex, "SMTP server {Host}:{Port} did not complete QUIT; the connection is closed without it", _settings.Smtp.Host, _settings.Smtp.Port);
         }
     }
 }

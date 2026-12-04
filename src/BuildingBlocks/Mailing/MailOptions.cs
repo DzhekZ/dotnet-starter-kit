@@ -21,6 +21,10 @@ public sealed class SmtpOptions
     // StartTls keeps every existing deployment's behaviour; a local catcher that speaks plain SMTP
     // (Mailpit, MailHog, smtp4dev) needs None, and implicit-TLS port 465 needs SslOnConnect.
     public SecureSocketOptions Security { get; set; } = SecureSocketOptions.StartTls;
+
+    // Whether to say QUIT before closing the connection. A catcher that never answers it (Papercut)
+    // would otherwise hold every send for the QUIT timeout; false just closes the socket.
+    public bool SendQuit { get; set; } = true;
 }
 
 public sealed class SendGridOptions
