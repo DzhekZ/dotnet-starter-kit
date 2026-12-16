@@ -2,8 +2,11 @@
 	<PropertyGroup>
 		<!-- Target framework -->
 		<TargetFramework>net11.0</TargetFramework>
+    
+    <!-- Finbuckle EULA for packages version 11.0+ -->
+    <AcceptFinbuckleEULA>true</AcceptFinbuckleEULA>
 
-		<!-- Enable latest C# features and diagnostics -->
+    <!-- Enable latest C# features and diagnostics -->
 		<LangVersion>latest</LangVersion>
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>

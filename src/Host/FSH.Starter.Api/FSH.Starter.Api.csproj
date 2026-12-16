@@ -10,7 +10,7 @@
 		     ContainerImageTag from $(Version), which collides with ContainerImageTags). -->
 		<ContainerPort>8080</ContainerPort>
 		<ContainerUser>1654</ContainerUser>
-		<ContainerFamily>noble</ContainerFamily>
+		<ContainerFamily>resolute</ContainerFamily>
 		<ContainerRepository>fsh-api</ContainerRepository>
 
 		<!-- The chiseled runtime image ships without ICU and sets DOTNET_SYSTEM_GLOBALIZATION_INVARIANT,
