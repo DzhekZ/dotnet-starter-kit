@@ -11,14 +11,14 @@ namespace FSH.Modules.Billing.Features.v1.Subscriptions.GetSubscription;
 
 public sealed class GetSubscriptionQueryHandler(
     BillingDbContext dbContext,
-    IMultiTenantContextAccessor<AppTenantInfo> tenantAccessor)
+    ITenantContext<AppTenantInfo, string> tenantAccessor)
     : IQueryHandler<GetSubscriptionQuery, SubscriptionDto?>
 {
     public async ValueTask<SubscriptionDto?> Handle(GetSubscriptionQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var callerTenantId = tenantAccessor.MultiTenantContext?.TenantInfo?.Id
+        var callerTenantId = tenantAccessor.TenantInfo?.Id
             ?? throw new UnauthorizedException("Tenant context is required.").Localized("Error.TenantContextRequired");
 
         // BillingDbContext is not tenant-filtered, so a tenant caller is pinned to its OWN

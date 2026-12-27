@@ -111,13 +111,13 @@ internal sealed class DemoSeeder
     private async Task EnsureDemoTenantsExistAsync(CancellationToken cancellationToken)
     {
         using var scope = _services.CreateScope();
-        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
+        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>();
         var tenantService = scope.ServiceProvider.GetRequiredService<ITenantService>();
         var tenantDb = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
 
         foreach (var demo in new[] { Acme, Globex })
         {
-            var existing = await tenantStore.GetAsync(demo.Id).ConfigureAwait(false);
+            var existing = await tenantStore.GetAsync(demo.Id, cancellationToken).ConfigureAwait(false);
             if (existing is null)
             {
                 if (_logger.IsEnabled(LogLevel.Information))
@@ -190,8 +190,8 @@ internal sealed class DemoSeeder
     private async Task SeedTenantSubscriptionAsync(DemoTenant demo, CancellationToken cancellationToken)
     {
         using var scope = _services.CreateScope();
-        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
-        var tenant = await tenantStore.GetAsync(demo.Id).ConfigureAwait(false);
+        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>();
+        var tenant = await tenantStore.GetAsync(demo.Id, cancellationToken).ConfigureAwait(false);
         if (tenant is null) return;
 
         // BillingDbContext is NOT tenant-filtered (TenantId is an explicit column), so no Finbuckle
@@ -283,8 +283,8 @@ internal sealed class DemoSeeder
     private async Task SeedTenantUsersAsync(DemoTenant demo, CancellationToken cancellationToken)
     {
         using var scope = _services.CreateScope();
-        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
-        var tenant = await tenantStore.GetAsync(demo.Id).ConfigureAwait(false);
+        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>();
+        var tenant = await tenantStore.GetAsync(demo.Id, cancellationToken).ConfigureAwait(false);
         if (tenant is null) return;
 
         var users = demo.Id == Acme.Id ? BuildAcmeUsers() : BuildGlobexUsers();
@@ -299,8 +299,7 @@ internal sealed class DemoSeeder
         CancellationToken cancellationToken)
     {
         using var scope = _services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        using var ambientScope = new TenantScope(scope.ServiceProvider.GetRequiredService<ITenantContext<AppTenantInfo, string>>(), tenant);
 
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<FshUser>>();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<FshRole>>();
@@ -428,12 +427,11 @@ internal sealed class DemoSeeder
     private async Task SeedTenantCatalogAsync(DemoTenant demo, CancellationToken cancellationToken)
     {
         using var scope = _services.CreateScope();
-        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
-        var tenant = await tenantStore.GetAsync(demo.Id).ConfigureAwait(false);
+        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>();
+        var tenant = await tenantStore.GetAsync(demo.Id, cancellationToken).ConfigureAwait(false);
         if (tenant is null) return;
 
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        using var ambientScope = new TenantScope(scope.ServiceProvider.GetRequiredService<ITenantContext<AppTenantInfo, string>>(), tenant);
 
         var dbContext = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
         bool alreadySeeded = await dbContext.Brands.AnyAsync(cancellationToken).ConfigureAwait(false)
@@ -469,12 +467,11 @@ internal sealed class DemoSeeder
     private async Task SeedTenantTicketsAsync(DemoTenant demo, CancellationToken cancellationToken)
     {
         using var scope = _services.CreateScope();
-        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
-        var tenant = await tenantStore.GetAsync(demo.Id).ConfigureAwait(false);
+        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>();
+        var tenant = await tenantStore.GetAsync(demo.Id, cancellationToken).ConfigureAwait(false);
         if (tenant is null) return;
 
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        using var ambientScope = new TenantScope(scope.ServiceProvider.GetRequiredService<ITenantContext<AppTenantInfo, string>>(), tenant);
 
         var dbContext = scope.ServiceProvider.GetRequiredService<TicketsDbContext>();
         if (await dbContext.Tickets.AnyAsync(cancellationToken).ConfigureAwait(false))
@@ -537,12 +534,11 @@ internal sealed class DemoSeeder
     private async Task SeedTenantChatAsync(DemoTenant demo, CancellationToken cancellationToken)
     {
         using var scope = _services.CreateScope();
-        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
-        var tenant = await tenantStore.GetAsync(demo.Id).ConfigureAwait(false);
+        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>();
+        var tenant = await tenantStore.GetAsync(demo.Id, cancellationToken).ConfigureAwait(false);
         if (tenant is null) return;
 
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        using var ambientScope = new TenantScope(scope.ServiceProvider.GetRequiredService<ITenantContext<AppTenantInfo, string>>(), tenant);
 
         var dbContext = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
         if (await dbContext.Channels.AnyAsync(cancellationToken).ConfigureAwait(false))

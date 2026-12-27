@@ -39,8 +39,8 @@ public sealed class ExternalUserNameUniquenessTests
 
     private UserRegistrationService CreateSut()
     {
-        var tenant = Substitute.For<IMultiTenantContextAccessor<AppTenantInfo>>();
-        tenant.MultiTenantContext.Returns(new MultiTenantContext<AppTenantInfo>(new AppTenantInfo("root", "root")));
+        var tenant = Substitute.For<ITenantContext<AppTenantInfo, string>>();
+        tenant.TenantInfo.Returns(new AppTenantInfo("root", "root"));
 
         return new UserRegistrationService(
             _userManager,

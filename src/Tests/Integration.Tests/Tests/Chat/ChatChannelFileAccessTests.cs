@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using System.Net;
 using System.Net.Http.Json;
 using Finbuckle.MultiTenant;
@@ -124,10 +125,9 @@ public sealed class ChatChannelFileAccessTests
         var registered = await response.DeserializeAsync<RegisterResult>();
 
         using var scope = _factory.Services.CreateScope();
-        var tenant = await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>()
+        var tenant = await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>()
             .GetAsync(TestConstants.RootTenantId);
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext =
-            new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant ?? throw new InvalidOperationException("Test tenant was not found."));
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<FshUser>>();
         var user = await userManager.FindByIdAsync(registered.UserId);
         user.ShouldNotBeNull();

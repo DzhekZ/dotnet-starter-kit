@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace FSH.Framework.Shared.Multitenancy;
 
-public class AppTenantInfo : TenantInfo, IAppTenantInfo
+public class AppTenantInfo : TenantInfo<string>, IAppTenantInfo
 {
     // Parameterless constructor for tooling/EF.
     [SetsRequiredMembers]
@@ -35,6 +35,7 @@ public class AppTenantInfo : TenantInfo, IAppTenantInfo
         ValidUpto = TimeProvider.System.GetUtcNow().UtcDateTime.AddMonths(1);
     }
 
+    public string? Name { get; set; }
     public string ConnectionString { get; set; } = string.Empty;
     public string AdminEmail { get; set; } = default!;
     public bool IsActive { get; set; }

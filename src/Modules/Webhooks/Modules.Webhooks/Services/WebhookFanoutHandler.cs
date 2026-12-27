@@ -27,14 +27,14 @@ public sealed class WebhookFanoutHandler<TEvent> : IIntegrationEventHandler<TEve
     private readonly WebhookDbContext _db;
     private readonly IWebhookDispatcher _dispatcher;
     private readonly IEventSerializer _serializer;
-    private readonly IMultiTenantContextAccessor<AppTenantInfo> _tenantContextAccessor;
+    private readonly ITenantContext<AppTenantInfo, string> _tenantContextAccessor;
     private readonly ILogger<WebhookFanoutHandler<TEvent>> _logger;
 
     public WebhookFanoutHandler(
         WebhookDbContext db,
         IWebhookDispatcher dispatcher,
         IEventSerializer serializer,
-        IMultiTenantContextAccessor<AppTenantInfo> tenantContextAccessor,
+        ITenantContext<AppTenantInfo, string> tenantContextAccessor,
         ILogger<WebhookFanoutHandler<TEvent>> logger)
     {
         _db = db;
@@ -56,58 +56,47 @@ public sealed class WebhookFanoutHandler<TEvent> : IIntegrationEventHandler<TEve
 
         // Install the tenant context for the subscription read — the WebhookDbContext Finbuckle filter needs
         // it, and the background event pumps (OutboxDispatcher / event bus) carry no HTTP context.
-        var prev = _tenantContextAccessor.MultiTenantContext;
-        try
+        var current = _tenantContextAccessor is ITenantScopeProvider { HasScope: false } ? null : _tenantContextAccessor.TenantInfo;
+        using var tenantScope = current?.Id == @event.TenantId
+            ? null
+            : new TenantScope(_tenantContextAccessor, new AppTenantInfo(@event.TenantId, @event.TenantId));
+
+        var eventType = typeof(TEvent).Name;
+
+        // Pull active subscriptions, then match event type in memory: EventsCsv is a CSV blob (no join
+        // table), and there are typically 0–20 subscriptions per tenant so in-memory matching is fine.
+        var subscriptions = await _db.Subscriptions
+            .AsNoTracking()
+            .Where(s => s.IsActive)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        var matching = subscriptions.Where(s => s.MatchesEvent(eventType)).ToList();
+        if (matching.Count == 0)
         {
-            // Keep a complete context (e.g. a dedicated-database connection) the bus already resolved.
-            if (prev.TenantInfo?.Id != @event.TenantId || string.IsNullOrWhiteSpace(prev.TenantInfo.ConnectionString))
-            {
-                var info = new AppTenantInfo(@event.TenantId, @event.TenantId);
-                ((IMultiTenantContextSetter)_tenantContextAccessor).MultiTenantContext =
-                    new MultiTenantContext<AppTenantInfo>(info);
-            }
-
-            var eventType = typeof(TEvent).Name;
-
-            // Pull active subscriptions, then match event type in memory: EventsCsv is a CSV blob (no join
-            // table), and there are typically 0–20 subscriptions per tenant so in-memory matching is fine.
-            var subscriptions = await _db.Subscriptions
-                .AsNoTracking()
-                .Where(s => s.IsActive)
-                .ToListAsync(ct)
-                .ConfigureAwait(false);
-
-            var matching = subscriptions.Where(s => s.MatchesEvent(eventType)).ToList();
-            if (matching.Count == 0)
-            {
-                return;
-            }
-
-            var payload = _serializer.Serialize(@event);
-            foreach (var subscription in matching)
-            {
-                try
-                {
-                    await _dispatcher
-                        .EnqueueAsync(@event.TenantId, subscription.Id, eventType, payload, ct)
-                        .ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    // One bad subscription must not abort fan-out to others; this catches synchronous
-                    // enqueue-side failures (Hangfire transient errors etc), not delivery (the job retries).
-                    _logger.LogWarning(
-                        ex,
-                        "Failed to enqueue webhook delivery for subscription {SubscriptionId} (tenant {TenantId}, event {EventType})",
-                        subscription.Id,
-                        @event.TenantId,
-                        eventType);
-                }
-            }
+            return;
         }
-        finally
+
+        var payload = _serializer.Serialize(@event);
+        foreach (var subscription in matching)
         {
-            ((IMultiTenantContextSetter)_tenantContextAccessor).MultiTenantContext = prev;
+            try
+            {
+                await _dispatcher
+                    .EnqueueAsync(@event.TenantId, subscription.Id, eventType, payload, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // One bad subscription must not abort fan-out to others; this catches synchronous
+                // enqueue-side failures (Hangfire transient errors etc), not delivery (the job retries).
+                _logger.LogWarning(
+                    ex,
+                    "Failed to enqueue webhook delivery for subscription {SubscriptionId} (tenant {TenantId}, event {EventType})",
+                    subscription.Id,
+                    @event.TenantId,
+                    eventType);
+            }
         }
     }
 }

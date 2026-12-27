@@ -16,7 +16,7 @@ internal sealed class IdentityDbInitializer(
     RoleManager<FshRole> roleManager,
     UserManager<FshUser> userManager,
     TimeProvider timeProvider,
-    IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
+    ITenantContext<AppTenantInfo, string> multiTenantContextAccessor,
     ITenantInitialPasswordBuffer passwordBuffer,
     IConfiguration configuration) : IDbInitializer
 {
@@ -47,7 +47,7 @@ internal sealed class IdentityDbInitializer(
                 is not FshRole role)
             {
                 // create role
-                role = new FshRole(roleName, $"{roleName} Role for {multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id} Tenant");
+                role = new FshRole(roleName, $"{roleName} Role for {multiTenantContextAccessor.TenantInfo?.Id} Tenant");
                 await roleManager.CreateAsync(role);
             }
 
@@ -60,7 +60,7 @@ internal sealed class IdentityDbInitializer(
             {
                 await AssignPermissionsToRoleAsync(context, PermissionConstants.Admin, role, cancellationToken);
 
-                if (multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id == MultitenancyConstants.Root.Id)
+                if (multiTenantContextAccessor.TenantInfo?.Id == MultitenancyConstants.Root.Id)
                 {
                     await AssignPermissionsToRoleAsync(context, PermissionConstants.Root, role, cancellationToken);
                 }
@@ -87,7 +87,7 @@ internal sealed class IdentityDbInitializer(
         {
             if (logger.IsEnabled(LogLevel.Information))
             {
-                logger.LogInformation("Seeding {Role} Permission '{Permission}' for '{TenantId}' Tenant.", role.Name, claim.ClaimValue, multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id);
+                logger.LogInformation("Seeding {Role} Permission '{Permission}' for '{TenantId}' Tenant.", role.Name, claim.ClaimValue, multiTenantContextAccessor.TenantInfo?.Id);
             }
             await dbContext.RoleClaims.AddAsync(claim, cancellationToken);
         }
@@ -109,12 +109,12 @@ internal sealed class IdentityDbInitializer(
             dbContext.ChangeTracker.Clear();
         }
 
-        logger.LogRoleClaimsAlreadyInserted(role.Name, multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id);
+        logger.LogRoleClaimsAlreadyInserted(role.Name, multiTenantContextAccessor.TenantInfo?.Id);
     }
 
     private async Task SeedSystemGroupsAsync(CancellationToken cancellationToken = default)
     {
-        var tenantId = multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id;
+        var tenantId = multiTenantContextAccessor.TenantInfo?.Id;
         if (string.IsNullOrWhiteSpace(tenantId))
         {
             return;
@@ -189,24 +189,24 @@ internal sealed class IdentityDbInitializer(
 
     private async Task SeedAdminUserAsync(CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id) || string.IsNullOrWhiteSpace(multiTenantContextAccessor.MultiTenantContext.TenantInfo?.AdminEmail))
+        if (string.IsNullOrWhiteSpace(multiTenantContextAccessor.TenantInfo?.Id) || string.IsNullOrWhiteSpace(multiTenantContextAccessor.TenantInfo?.AdminEmail))
         {
             return;
         }
 
-        if (await userManager.Users.FirstOrDefaultAsync(u => u.Email == multiTenantContextAccessor.MultiTenantContext.TenantInfo.AdminEmail, cancellationToken)
+        if (await userManager.Users.FirstOrDefaultAsync(u => u.Email == multiTenantContextAccessor.TenantInfo.AdminEmail, cancellationToken)
             is not FshUser adminUser)
         {
-            string adminUserName = $"{multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id.Trim()}.{RoleConstants.Admin}".ToUpperInvariant();
+            string adminUserName = $"{multiTenantContextAccessor.TenantInfo?.Id.Trim()}.{RoleConstants.Admin}".ToUpperInvariant();
             adminUser = new FshUser
             {
-                FirstName = multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id.Trim().ToUpperInvariant(),
+                FirstName = multiTenantContextAccessor.TenantInfo?.Id.Trim().ToUpperInvariant(),
                 LastName = RoleConstants.Admin,
-                Email = multiTenantContextAccessor.MultiTenantContext.TenantInfo?.AdminEmail,
+                Email = multiTenantContextAccessor.TenantInfo?.AdminEmail,
                 UserName = adminUserName,
                 EmailConfirmed = true,
                 PhoneNumberConfirmed = true,
-                NormalizedEmail = multiTenantContextAccessor.MultiTenantContext.TenantInfo?.AdminEmail.ToUpperInvariant(),
+                NormalizedEmail = multiTenantContextAccessor.TenantInfo?.AdminEmail.ToUpperInvariant(),
                 NormalizedUserName = adminUserName.ToUpperInvariant(),
                 // No default avatar: the asset was never shipped, and baking an absolute
                 // {OriginUrl}/… URL at seed time pinned it to the seeder's localhost origin
@@ -217,9 +217,9 @@ internal sealed class IdentityDbInitializer(
 
             if (logger.IsEnabled(LogLevel.Information))
             {
-                logger.LogInformation("Seeding Default Admin User for '{TenantId}' Tenant.", multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id);
+                logger.LogInformation("Seeding Default Admin User for '{TenantId}' Tenant.", multiTenantContextAccessor.TenantInfo?.Id);
             }
-            var initialPassword = ResolveInitialAdminPassword(multiTenantContextAccessor.MultiTenantContext.TenantInfo!.Id);
+            var initialPassword = ResolveInitialAdminPassword(multiTenantContextAccessor.TenantInfo!.Id);
             var password = new PasswordHasher<FshUser>();
             adminUser.PasswordHash = password.HashPassword(adminUser, initialPassword);
             // MUST check IdentityResult: a silent failure (password-policy reject, transient DB error)
@@ -228,7 +228,7 @@ internal sealed class IdentityDbInitializer(
             if (!createResult.Succeeded)
             {
                 throw new InvalidOperationException(
-                    $"Failed to seed admin user for tenant '{multiTenantContextAccessor.MultiTenantContext.TenantInfo.Id}': "
+                    $"Failed to seed admin user for tenant '{multiTenantContextAccessor.TenantInfo.Id}': "
                     + string.Join("; ", createResult.Errors.Select(e => e.Description)));
             }
         }
@@ -238,7 +238,7 @@ internal sealed class IdentityDbInitializer(
         {
             if (logger.IsEnabled(LogLevel.Information))
             {
-                logger.LogInformation("Assigning Admin Role to Admin User for '{TenantId}' Tenant.", multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id);
+                logger.LogInformation("Assigning Admin Role to Admin User for '{TenantId}' Tenant.", multiTenantContextAccessor.TenantInfo?.Id);
             }
             await userManager.AddToRoleAsync(adminUser, RoleConstants.Admin);
         }

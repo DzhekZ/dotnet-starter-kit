@@ -25,7 +25,7 @@ namespace FSH.Framework.Eventing.Persistence;
 public class EventingDbContext : BaseDbContext
 {
     public EventingDbContext(
-        IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
+        ITenantContext<AppTenantInfo, string> multiTenantContextAccessor,
         DbContextOptions<EventingDbContext> options,
         IOptions<DatabaseOptions> settings,
         IHostEnvironment environment)

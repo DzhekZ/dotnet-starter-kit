@@ -14,7 +14,7 @@ public sealed class TicketsDbContext : BaseDbContext
     public const string Schema = "tickets";
 
     public TicketsDbContext(
-        IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
+        ITenantContext<AppTenantInfo, string> multiTenantContextAccessor,
         DbContextOptions<TicketsDbContext> options,
         IOptions<DatabaseOptions> settings,
         IHostEnvironment environment) : base(multiTenantContextAccessor, options, settings, environment) { }

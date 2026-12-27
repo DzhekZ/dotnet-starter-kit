@@ -9,14 +9,14 @@ namespace FSH.Modules.Multitenancy.Features.v1.UpdateTenantTheme;
 
 public sealed class UpdateTenantThemeCommandHandler(
     ITenantThemeService themeService,
-    IMultiTenantContextAccessor<AppTenantInfo> tenantAccessor)
+    ITenantContext<AppTenantInfo, string> tenantAccessor)
     : ICommandHandler<UpdateTenantThemeCommand>
 {
     public async ValueTask<Unit> Handle(UpdateTenantThemeCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var tenantId = tenantAccessor.MultiTenantContext?.TenantInfo?.Id
+        var tenantId = tenantAccessor.TenantInfo?.Id
             ?? throw new InvalidOperationException("No tenant context available");
 
         await themeService.UpdateThemeAsync(tenantId, command.Theme, cancellationToken).ConfigureAwait(false);

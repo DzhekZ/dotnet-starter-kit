@@ -12,7 +12,7 @@ public static class Extensions
     public static WebApplication UseHeroMultiTenantDatabases(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        app.UseMultiTenant();
+        app.UseMultiTenant<string>();
 
         return app;
     }

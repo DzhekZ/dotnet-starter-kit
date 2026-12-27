@@ -37,8 +37,8 @@ public class FshJobFilter : IClientFilter
             return;
         }
 
-        var mtAccessor = scope.ServiceProvider.GetService<IMultiTenantContextAccessor>();
-        var tenantInfo = mtAccessor?.MultiTenantContext?.TenantInfo;
+        var mtAccessor = scope.ServiceProvider.GetService<ITenantContext<string>>();
+        var tenantInfo = mtAccessor is ITenantScopeProvider { HasScope: false } ? null : mtAccessor?.TenantInfo;
         if (tenantInfo is not null)
         {
             context.SetJobParameter(MultitenancyConstants.Identifier, tenantInfo);

@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
 using FSH.Framework.Shared.Multitenancy;
 using FSH.Framework.Shared.Persistence;
@@ -17,19 +18,15 @@ namespace Multitenancy.Tests.Services;
 /// </summary>
 public sealed class TenantServiceRenewClockTests
 {
-    private readonly IMultiTenantStore<AppTenantInfo> _store = Substitute.For<IMultiTenantStore<AppTenantInfo>>();
+    private readonly IMultiTenantStore<AppTenantInfo, string> _store = Substitute.For<IMultiTenantStore<AppTenantInfo, string>>();
     private readonly IServiceProvider _serviceProvider = Substitute.For<IServiceProvider>();
     private readonly TimeProvider _clock = Substitute.For<TimeProvider>();
 
     private TenantService CreateSut()
     {
-        // RefreshTenantCacheAsync resolves IEnumerable<IMultiTenantStore<...>>; return empty so it no-ops.
-        _serviceProvider
-            .GetService(typeof(IEnumerable<IMultiTenantStore<AppTenantInfo>>))
-            .Returns(Array.Empty<IMultiTenantStore<AppTenantInfo>>());
-
         return new TenantService(
             _store,
+            new TenantManager<AppTenantInfo, string>(_store, [], NullLoggerFactory.Instance),
             Options.Create(new DatabaseOptions { ConnectionString = "Host=localhost;Database=fsh;Username=x;Password=y" }),
             _serviceProvider,
             dbContext: null!,            // RenewAsync never touches the DbContext
@@ -53,7 +50,7 @@ public sealed class TenantServiceRenewClockTests
             // Past relative to both the real clock and the fake clock, so periodStart must equal "now".
             ValidUpto = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
         };
-        _store.GetAsync(tenantId).Returns(tenant);
+        _store.GetAsync(tenantId, Arg.Any<CancellationToken>()).Returns(tenant);
 
         var sut = CreateSut();
 

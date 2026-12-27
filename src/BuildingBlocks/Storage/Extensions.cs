@@ -136,7 +136,7 @@ public static class Extensions
             services.AddScoped<IStorageService>(sp => new QuotaMeteredStorageService(
                 sp.GetRequiredService<TInner>(),
                 sp.GetRequiredService<IQuotaService>(),
-                sp.GetRequiredService<IMultiTenantContextAccessor<AppTenantInfo>>(),
+                sp.GetRequiredService<ITenantContext<AppTenantInfo, string>>(),
                 sp.GetRequiredService<ILogger<QuotaMeteredStorageService>>()));
             return;
         }

@@ -13,14 +13,14 @@ namespace FSH.Modules.Billing.Features.v1.Wallets.ApproveTopupRequest;
 public sealed class ApproveTopupRequestCommandHandler(
     BillingDbContext db,
     IBillingService billing,
-    IMultiTenantContextAccessor<AppTenantInfo> tenantAccessor)
+    ITenantContext<AppTenantInfo, string> tenantAccessor)
     : ICommandHandler<ApproveTopupRequestCommand, Guid>
 {
     public async ValueTask<Guid> Handle(ApproveTopupRequestCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var callerTenantId = tenantAccessor.MultiTenantContext?.TenantInfo?.Id
+        var callerTenantId = tenantAccessor.TenantInfo?.Id
             ?? throw new UnauthorizedException("Tenant context is required.").Localized("Error.TenantContextRequired");
         var isRoot = callerTenantId == MultitenancyConstants.Root.Id;
 

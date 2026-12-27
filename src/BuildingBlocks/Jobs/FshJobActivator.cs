@@ -23,23 +23,15 @@ public class FshJobActivator : JobActivator
     {
         private readonly PerformContext _context;
         private readonly IServiceScope _scope;
+        private readonly TenantScope _tenantScope;
 
         public Scope(PerformContext context, IServiceScope scope)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
             _scope = scope ?? throw new ArgumentNullException(nameof(scope));
 
-            ReceiveParameters();
-        }
-
-        private void ReceiveParameters()
-        {
             var tenantInfo = _context.GetJobParameter<AppTenantInfo>(MultitenancyConstants.Identifier);
-            if (tenantInfo is not null)
-            {
-                _scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-                    .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenantInfo);
-            }
+            _tenantScope = new TenantScope(_scope.ServiceProvider.GetRequiredService<ITenantContext<AppTenantInfo, string>>(), tenantInfo);
 
             string userId = _context.GetJobParameter<string>(QueryStringKeys.UserId);
             if (!string.IsNullOrEmpty(userId))
@@ -47,6 +39,12 @@ public class FshJobActivator : JobActivator
                 _scope.ServiceProvider.GetRequiredService<ICurrentUserInitializer>()
                     .SetCurrentUserId(userId);
             }
+        }
+
+        public override void DisposeScope()
+        {
+            _tenantScope.Dispose();
+            _scope.Dispose();
         }
 
         public override object Resolve(Type type) =>

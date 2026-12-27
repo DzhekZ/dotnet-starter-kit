@@ -67,8 +67,8 @@ public sealed class UsageReporterTests
         long apiCalls)
     {
         var tenant = new AppTenantInfo(TenantId, TenantId) { Plan = "free" };
-        var tenantStore = Substitute.For<IMultiTenantStore<AppTenantInfo>>();
-        tenantStore.GetAsync(TenantId).Returns(Task.FromResult<AppTenantInfo?>(tenant));
+        var tenantStore = Substitute.For<IMultiTenantStore<AppTenantInfo, string>>();
+        tenantStore.GetAsync(TenantId, Arg.Any<CancellationToken>()).Returns(Task.FromResult<AppTenantInfo?>(tenant));
 
         var quotas = new RecordingQuotaService(apiCalls);
 

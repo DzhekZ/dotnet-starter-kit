@@ -36,8 +36,8 @@ public sealed class ConfirmEmailMessageTests
         userManager.Users.Returns(new[] { user }.AsAsyncQueryable());
         userManager.ConfirmEmailAsync(user, "token").Returns(IdentityResult.Success);
 
-        var tenant = Substitute.For<IMultiTenantContextAccessor<AppTenantInfo>>();
-        tenant.MultiTenantContext.Returns(new MultiTenantContext<AppTenantInfo>(new AppTenantInfo("root", "root")));
+        var tenant = Substitute.For<ITenantContext<AppTenantInfo, string>>();
+        tenant.TenantInfo.Returns(new AppTenantInfo("root", "root"));
 
         var services = new ServiceCollection();
         services.AddLogging();

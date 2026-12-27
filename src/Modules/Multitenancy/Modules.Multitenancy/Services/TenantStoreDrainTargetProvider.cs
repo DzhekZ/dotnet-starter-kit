@@ -14,14 +14,14 @@ namespace FSH.Modules.Multitenancy.Services;
 /// </summary>
 public sealed class TenantStoreDrainTargetProvider : IEventingDrainTargetProvider
 {
-    private readonly IMultiTenantStore<AppTenantInfo> _tenantStore;
+    private readonly IMultiTenantStore<AppTenantInfo, string> _tenantStore;
 
-    public TenantStoreDrainTargetProvider(IMultiTenantStore<AppTenantInfo> tenantStore)
+    public TenantStoreDrainTargetProvider(IMultiTenantStore<AppTenantInfo, string> tenantStore)
         => _tenantStore = tenantStore;
 
     public async Task<IReadOnlyList<EventingDrainTarget>> GetTargetsAsync(CancellationToken ct = default)
     {
-        var tenants = await _tenantStore.GetAllAsync().ConfigureAwait(false);
+        var tenants = await _tenantStore.GetAllAsync(ct).ConfigureAwait(false);
 
         var dedicated = tenants
             .Where(t => t.IsActive && !string.IsNullOrWhiteSpace(t.ConnectionString))

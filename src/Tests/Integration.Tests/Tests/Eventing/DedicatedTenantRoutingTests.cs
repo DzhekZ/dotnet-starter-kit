@@ -1,8 +1,7 @@
+using Finbuckle.MultiTenant.EntityFrameworkCore.Extensions;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
-using Finbuckle.MultiTenant.EntityFrameworkCore.Stores;
 using Finbuckle.MultiTenant.Extensions;
-using Finbuckle.MultiTenant.Stores;
 using FSH.Framework.Eventing;
 using FSH.Framework.Eventing.Abstractions;
 using FSH.Framework.Eventing.InMemory;
@@ -70,30 +69,29 @@ public sealed class DedicatedTenantRoutingTests(FshWebApplicationFactory factory
     public async Task ExecuteAsync_Should_RestorePreviousContext_AfterSuccessOrFailure(bool fail)
     {
         var services = new ServiceCollection();
-        services.AddMultiTenant<AppTenantInfo>().WithDistributedCacheStore(TimeSpan.FromMinutes(60));
+        services.AddMultiTenant<AppTenantInfo, string>().WithInMemoryStore().WithDistributedCacheStoreCache(options => options.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(60));
         services.AddDistributedMemoryCache();
         using ServiceProvider provider = services.BuildServiceProvider();
-        var accessor = provider.GetRequiredService<IMultiTenantContextAccessor<AppTenantInfo>>();
-        var setter = provider.GetRequiredService<IMultiTenantContextSetter>();
-        var previous = new MultiTenantContext<AppTenantInfo>(new AppTenantInfo("source", "source", "source-db", "test@example.test"));
-        setter.MultiTenantContext = previous;
+        var accessor = provider.GetRequiredService<ITenantContext<AppTenantInfo, string>>();
+        var previous = new AppTenantInfo("source", "source", "source-db", "test@example.test");
+        using var source = new TenantScope(accessor, previous);
         var tenant = new AppTenantInfo("target", "target", "target-db", "test@example.test");
-        var store = provider.GetServices<IMultiTenantStore<AppTenantInfo>>().OfType<DistributedCacheStore<AppTenantInfo>>().Single();
-        (await store.AddAsync(tenant)).ShouldBeTrue();
-        var scope = new FinbuckleEventTenantScope(accessor, setter,
+        var store = provider.GetRequiredService<IMultiTenantStoreCache<AppTenantInfo, string>>();
+        await store.SetAsync(tenant);
+        var scope = new FinbuckleEventTenantScope(accessor,
             provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<FinbuckleEventTenantScope>.Instance);
 
         async Task DispatchAsync() => await scope.ExecuteAsync("target", async _ =>
         {
             await Task.Yield();
-            accessor.MultiTenantContext.TenantInfo.ShouldNotBeNull().Id.ShouldBe(tenant.Id);
-            accessor.MultiTenantContext.TenantInfo.ConnectionString.ShouldBe(tenant.ConnectionString);
+            accessor.TenantInfo.ShouldNotBeNull().Id.ShouldBe(tenant.Id);
+            accessor.TenantInfo.ConnectionString.ShouldBe(tenant.ConnectionString);
             if (fail) throw new InvalidOperationException("handler failed");
         });
 
         if (fail) await Should.ThrowAsync<InvalidOperationException>(DispatchAsync);
         else await DispatchAsync();
-        accessor.MultiTenantContext.ShouldBeSameAs(previous);
+        accessor.TenantInfo.ShouldBeSameAs(previous);
     }
 
     private static FileFinalizedIntegrationEvent NewEvent(string tenantId)
@@ -169,7 +167,7 @@ public sealed class DedicatedTenantRoutingTests(FshWebApplicationFactory factory
                 }
                 using (var scope = provider.CreateScope())
                 {
-                    (await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>().AddAsync(tenant)).ShouldBeTrue();
+                    (await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>().AddAsync(tenant)).ShouldBeTrue();
                 }
                 return environment;
             }
@@ -211,7 +209,7 @@ public sealed class DedicatedTenantRoutingTests(FshWebApplicationFactory factory
             {
                 using (var scope = Provider.CreateScope())
                 {
-                    await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>().RemoveAsync(Tenant.Id);
+                    await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>().RemoveAsync(Tenant.Id);
                 }
                 await using var connection = new NpgsqlConnection(DefaultConnection);
                 await connection.OpenAsync();
@@ -254,9 +252,9 @@ public sealed class DedicatedTenantRoutingTests(FshWebApplicationFactory factory
             services.AddScoped<AmbientDbTransactionRegistry>();
             services.AddDbContext<TenantDbContext>(options => options.UseNpgsql(connection));
             services.AddDistributedMemoryCache();
-            services.AddMultiTenant<AppTenantInfo>()
-                .WithDistributedCacheStore(TimeSpan.FromMinutes(60))
-                .WithStore<EFCoreStore<TenantDbContext, AppTenantInfo>>(ServiceLifetime.Scoped);
+            services.AddMultiTenant<AppTenantInfo, string>()
+                .WithDistributedCacheStoreCache(options => options.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(60))
+                .WithEFCoreStore<TenantDbContext, AppTenantInfo, string>();
             services.AddEventingCore(configuration);
             services.AddHeroDbContext<CatalogDbContext>();
             services.Replace(ServiceDescriptor.Singleton<IEventTenantScope, FinbuckleEventTenantScope>());

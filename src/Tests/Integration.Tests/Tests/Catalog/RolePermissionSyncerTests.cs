@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
 using FSH.Framework.Shared.Constants;
@@ -62,8 +63,7 @@ public sealed class RolePermissionSyncerTests
         // 2. Run the syncer through the production scope/tenant pattern.
         using (var scope = _factory.Services.CreateScope())
         {
-            scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-                .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(rootTenant);
+            scope.ServiceProvider.BeginTenantScope<string>(rootTenant);
 
             var syncer = scope.ServiceProvider.GetRequiredService<RolePermissionSyncer>();
             await syncer.SyncAsync(CancellationToken.None);
@@ -86,8 +86,7 @@ public sealed class RolePermissionSyncerTests
         // Running the syncer twice in a row must not duplicate claims or throw.
         using (var scope = _factory.Services.CreateScope())
         {
-            scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-                .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(rootTenant);
+            scope.ServiceProvider.BeginTenantScope<string>(rootTenant);
 
             var syncer = scope.ServiceProvider.GetRequiredService<RolePermissionSyncer>();
             await syncer.SyncAsync(CancellationToken.None);
@@ -213,8 +212,7 @@ public sealed class RolePermissionSyncerTests
         {
             using var scope = _factory.Services.CreateScope();
             var sp = scope.ServiceProvider;
-            sp.GetRequiredService<IMultiTenantContextSetter>()
-                .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(rootTenant);
+            sp.BeginTenantScope<string>(rootTenant);
 
             // Stands in for a second instance starting at the same time: just before this instance's
             // first save, it deletes the same row from its own connection.
@@ -275,8 +273,7 @@ public sealed class RolePermissionSyncerTests
         {
             using var scope = _factory.Services.CreateScope();
             var sp = scope.ServiceProvider;
-            sp.GetRequiredService<IMultiTenantContextSetter>()
-                .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(rootTenant);
+            sp.BeginTenantScope<string>(rootTenant);
 
             // Stands in for a second instance starting at the same time: just before this instance's
             // first save, it inserts the same missing permission from its own connection.
@@ -313,7 +310,7 @@ public sealed class RolePermissionSyncerTests
             .AddInterceptors(interceptor)
             .Options;
         return new IdentityDbContext(
-            sp.GetRequiredService<IMultiTenantContextAccessor<AppTenantInfo>>(),
+            sp.GetRequiredService<ITenantContext<AppTenantInfo, string>>(),
             options,
             sp.GetRequiredService<IOptions<DatabaseOptions>>(),
             sp.GetRequiredService<IHostEnvironment>());
@@ -322,8 +319,7 @@ public sealed class RolePermissionSyncerTests
     private async Task<int> CountClaimRowsAsync(AppTenantInfo tenant, string roleName, string claimValue)
     {
         using var scope = _factory.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<FshRole>>();
         var role = await roleManager.Roles.SingleAsync(r => r.Name == roleName);
@@ -336,8 +332,7 @@ public sealed class RolePermissionSyncerTests
     private async Task<int> RunSyncRoleAsync(AppTenantInfo tenant, string roleName, IReadOnlyList<FshPermission> target, bool removeRevoked)
     {
         using var scope = _factory.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var syncer = ActivatorUtilities.CreateInstance<RolePermissionSyncer>(
             scope.ServiceProvider, Options.Create(new PermissionSyncOptions { RemoveRevoked = removeRevoked }));
@@ -347,8 +342,7 @@ public sealed class RolePermissionSyncerTests
     private async Task<string> CreateProbeRoleAsync(AppTenantInfo tenant, string permission)
     {
         using var scope = _factory.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         string roleName = $"sync-probe-{Guid.NewGuid():N}";
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<FshRole>>();
@@ -361,8 +355,7 @@ public sealed class RolePermissionSyncerTests
     private async Task DeleteRoleAsync(AppTenantInfo tenant, string roleName)
     {
         using var scope = _factory.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         // Role claims cascade with the role.
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<FshRole>>();
@@ -376,8 +369,7 @@ public sealed class RolePermissionSyncerTests
     private async Task DeleteClaimAsync(AppTenantInfo tenant, string roleName, string claimValue)
     {
         using var scope = _factory.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<FshRole>>();
         var role = await roleManager.Roles.SingleAsync(r => r.Name == roleName);
@@ -411,7 +403,7 @@ public sealed class RolePermissionSyncerTests
     private async Task<AppTenantInfo> GetRootTenantAsync()
     {
         using var scope = _factory.Services.CreateScope();
-        var store = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
+        var store = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>();
         var tenant = await store.GetAsync(MultitenancyConstants.Root.Id);
         tenant.ShouldNotBeNull("Root tenant must be provisioned before this test runs.");
         return tenant;
@@ -420,8 +412,7 @@ public sealed class RolePermissionSyncerTests
     private async Task RunSyncerAsync(AppTenantInfo tenant)
     {
         using var scope = _factory.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var syncer = scope.ServiceProvider.GetRequiredService<RolePermissionSyncer>();
         await syncer.SyncAsync(CancellationToken.None);
@@ -430,8 +421,7 @@ public sealed class RolePermissionSyncerTests
     private async Task SeedClaimAsync(AppTenantInfo tenant, string roleName, string claimType, string claimValue)
     {
         using var scope = _factory.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<FshRole>>();
         var role = await roleManager.Roles.SingleAsync(r => r.Name == roleName);
@@ -444,8 +434,7 @@ public sealed class RolePermissionSyncerTests
     private async Task WipeClaimsAsync(AppTenantInfo tenant, string roleName, string claimType, IReadOnlyCollection<string> claimValues)
     {
         using var scope = _factory.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<FshRole>>();
         var role = await roleManager.Roles.SingleAsync(r => r.Name == roleName);
@@ -466,8 +455,7 @@ public sealed class RolePermissionSyncerTests
     private async Task<HashSet<string>> GetClaimsAsync(AppTenantInfo tenant, string roleName, string claimType)
     {
         using var scope = _factory.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<FshRole>>();
         var role = await roleManager.Roles.SingleAsync(r => r.Name == roleName);

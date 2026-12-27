@@ -14,7 +14,7 @@ public sealed class CatalogDbContext : BaseDbContext
     public const string Schema = "catalog";
 
     public CatalogDbContext(
-        IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
+        ITenantContext<AppTenantInfo, string> multiTenantContextAccessor,
         DbContextOptions<CatalogDbContext> options,
         IOptions<DatabaseOptions> settings,
         IHostEnvironment environment) : base(multiTenantContextAccessor, options, settings, environment) { }

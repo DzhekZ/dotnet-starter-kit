@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 // Test-only DTOs are populated by System.Text.Json via reflection — the
 // SonarAnalyzer can't see the assignments and warns about "unused" private
 // setters. Suppressing the noise file-wide rather than annotating each DTO.
@@ -835,10 +836,9 @@ public sealed class ImpersonationTests : IAsyncLifetime
     private async Task ConfirmEmailAsync(string tenantId, string userId)
     {
         using var scope = _factory.Services.CreateScope();
-        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
+        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>();
         var tenant = await tenantStore.GetAsync(tenantId);
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext =
-            new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant ?? throw new InvalidOperationException("Test tenant was not found."));
 
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<FshUser>>();
         var user = await userManager.FindByIdAsync(userId);

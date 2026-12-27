@@ -22,7 +22,7 @@ internal sealed class UserPermissionService(
     RoleManager<FshRole> roleManager,
     IdentityDbContext db,
     HybridCache cache,
-    IMultiTenantContextAccessor<AppTenantInfo> tenantAccessor,
+    ITenantContext<AppTenantInfo, string> tenantAccessor,
     IHttpContextAccessor httpContextAccessor,
     IServiceScopeFactory scopeFactory) : IUserPermissionService
 {
@@ -66,7 +66,7 @@ internal sealed class UserPermissionService(
             roleManager,
             db,
             CallerTenantOtherThanResolved(userId),
-            tenantAccessor.MultiTenantContext?.TenantInfo?.Id,
+            tenantAccessor.TenantInfo?.Id,
             scopeFactory,
             userId);
 
@@ -93,7 +93,7 @@ internal sealed class UserPermissionService(
             return null;
         }
 
-        return string.Equals(claimTenant, tenantAccessor.MultiTenantContext.TenantInfo?.Id, StringComparison.Ordinal)
+        return string.Equals(claimTenant, tenantAccessor.TenantInfo?.Id, StringComparison.Ordinal)
             ? null
             : claimTenant;
     }
@@ -107,11 +107,10 @@ internal sealed class UserPermissionService(
 
         await using var scope = s.ScopeFactory.CreateAsyncScope();
         var services = scope.ServiceProvider;
-        var homeTenant = await services.GetRequiredService<IMultiTenantStore<AppTenantInfo>>()
-            .GetAsync(homeTenantId).ConfigureAwait(false)
+        var homeTenant = await services.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>()
+            .GetAsync(homeTenantId, ct).ConfigureAwait(false)
             ?? throw new UnauthorizedException();
-        services.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(homeTenant);
+        using var ambientScope = new TenantScope(services.GetRequiredService<ITenantContext<AppTenantInfo, string>>(), homeTenant);
 
         return await LoadInCurrentTenantAsync(
             services.GetRequiredService<UserManager<FshUser>>(),

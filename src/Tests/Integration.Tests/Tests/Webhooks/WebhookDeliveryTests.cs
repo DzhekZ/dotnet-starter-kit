@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using System.Net.Http.Headers;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
@@ -344,10 +345,9 @@ public sealed class WebhookDeliveryTests
 
     private static void SetRootTenantContext(IServiceProvider sp)
     {
-        var tenant = sp.GetRequiredService<IMultiTenantStore<AppTenantInfo>>()
+        var tenant = sp.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>()
             .GetAsync(TestConstants.RootTenantId).GetAwaiter().GetResult();
-        sp.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        sp.BeginTenantScope<string>(tenant ?? throw new InvalidOperationException("Test tenant was not found."));
     }
 
     private static async Task CreateTenantAsync(HttpClient rootClient, string tenantId, string adminEmail)

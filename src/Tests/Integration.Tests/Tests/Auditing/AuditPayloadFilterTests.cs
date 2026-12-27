@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using System.Text.Json;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
@@ -218,12 +219,11 @@ public sealed class AuditPayloadFilterTests
         using var scope = _factory.Services.CreateScope();
         var sp = scope.ServiceProvider;
 
-        var store = sp.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
+        var store = sp.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>();
         var rootTenant = await store.GetAsync(MultitenancyConstants.Root.Id);
         rootTenant.ShouldNotBeNull();
 
-        sp.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext =
-            new MultiTenantContext<AppTenantInfo>(rootTenant);
+        sp.BeginTenantScope<string>(rootTenant);
 
         var db = sp.GetRequiredService<AuditDbContext>();
         db.AuditRecords.Add(new AuditRecord

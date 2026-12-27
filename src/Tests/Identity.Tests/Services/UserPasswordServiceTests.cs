@@ -22,7 +22,7 @@ public sealed class UserPasswordServiceTests
     private readonly UserManager<FshUser> _userManager;
     private readonly IJobService _jobService;
     private readonly IMailService _mailService;
-    private readonly IMultiTenantContextAccessor<AppTenantInfo> _tenantAccessor;
+    private readonly ITenantContext<AppTenantInfo, string> _tenantAccessor;
 
     public UserPasswordServiceTests()
     {
@@ -30,11 +30,9 @@ public sealed class UserPasswordServiceTests
             Substitute.For<IUserStore<FshUser>>(), null, null, null, null, null, null, null, null);
         _jobService = Substitute.For<IJobService>();
         _mailService = Substitute.For<IMailService>();
-        _tenantAccessor = Substitute.For<IMultiTenantContextAccessor<AppTenantInfo>>();
+        _tenantAccessor = Substitute.For<ITenantContext<AppTenantInfo, string>>();
 
-        var mtContext = Substitute.For<IMultiTenantContext<AppTenantInfo>>();
-        mtContext.TenantInfo.Returns(new AppTenantInfo(TenantId, TenantId, "Codefi"));
-        _tenantAccessor.MultiTenantContext.Returns(mtContext);
+        _tenantAccessor.TenantInfo.Returns(new AppTenantInfo(TenantId, TenantId, "Codefi"));
 
         // The mail job is enqueued as an expression; compile + invoke it so the captured MailRequest
         // reaches the (mocked) mail service exactly as production would build it.

@@ -47,7 +47,7 @@ public sealed class BillingModule : IModule
         FSH.Framework.Shared.Constants.PermissionConstants.Register(
             FSH.Modules.Billing.Contracts.Authorization.BillingPermissions.All);
 
-        builder.Services.AddHeroDbContext<BillingDbContext>();
+        builder.Services.AddHeroGlobalDbContext<BillingDbContext>();
         builder.Services.AddScoped<IDbInitializer, BillingDbInitializer>();
         builder.Services.AddScoped<IUsageReporter, UsageReporter>();
         builder.Services.AddScoped<IBillingService, BillingService>();

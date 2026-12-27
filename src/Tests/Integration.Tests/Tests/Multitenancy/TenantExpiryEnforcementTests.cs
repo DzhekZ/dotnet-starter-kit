@@ -1,6 +1,6 @@
+using Finbuckle.MultiTenant;
 using System.Globalization;
 using Finbuckle.MultiTenant.Abstractions;
-using Finbuckle.MultiTenant.Stores;
 using FSH.Framework.Shared.Multitenancy;
 using Integration.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -96,25 +96,16 @@ public sealed class TenantExpiryEnforcementTests
         return tenantId;
     }
 
-    // Writes ValidUpto straight to the EF tenant store and pushes the change into the distributed
-    // cache store so the guard sees it on the next request (the cache otherwise serves a 60-min copy).
+    // Use the same cache-aware update path as the application.
     private async Task SetTenantValidityAsync(string tenantId, DateTime validUpto)
     {
         using var scope = _factory.Services.CreateScope();
-        var stores = scope.ServiceProvider.GetServices<IMultiTenantStore<AppTenantInfo>>().ToList();
-
-        var efStore = stores.First(s => s.GetType().Name.StartsWith("EFCoreStore", StringComparison.Ordinal));
-        var tenant = await efStore.GetAsync(tenantId);
+        var manager = scope.ServiceProvider.GetRequiredService<TenantManager<AppTenantInfo, string>>();
+        var tenant = await manager.GetAsync(tenantId);
         tenant.ShouldNotBeNull();
         // Set directly (SetValidity forbids moving the date backward, which is exactly what we need here).
         tenant.ValidUpto = DateTime.SpecifyKind(validUpto, DateTimeKind.Utc);
-        await efStore.UpdateAsync(tenant);
-
-        var cacheStore = stores.FirstOrDefault(s => s.GetType() == typeof(DistributedCacheStore<AppTenantInfo>));
-        if (cacheStore is not null)
-        {
-            await cacheStore.UpdateAsync(tenant);
-        }
+        await manager.UpdateAsync(tenant);
     }
 
     private async Task<HttpStatusCode> TryIssueTokenAsync(string tenantId)

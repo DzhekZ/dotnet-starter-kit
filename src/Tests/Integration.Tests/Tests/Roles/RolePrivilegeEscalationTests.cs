@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
 using FSH.Framework.Shared.Constants;
@@ -53,10 +54,9 @@ public sealed class RolePrivilegeEscalationTests
         using (var scope = _factory.Services.CreateScope())
         {
             var tenant = await scope.ServiceProvider
-                .GetRequiredService<IMultiTenantStore<AppTenantInfo>>()
+                .GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>()
                 .GetAsync(tenantId);
-            scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-                .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant!);
+            scope.ServiceProvider.BeginTenantScope<string>(tenant!);
 
             var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
             var adminRole = await db.Roles.SingleAsync(r => r.Name == RoleConstants.Admin, TestContext.Current.CancellationToken);

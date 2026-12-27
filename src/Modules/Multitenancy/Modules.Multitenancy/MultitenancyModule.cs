@@ -1,10 +1,9 @@
+using Finbuckle.MultiTenant.EntityFrameworkCore.Extensions;
 using Asp.Versioning;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
 using Finbuckle.MultiTenant.AspNetCore.Extensions;
-using Finbuckle.MultiTenant.EntityFrameworkCore.Stores;
 using Finbuckle.MultiTenant.Extensions;
-using Finbuckle.MultiTenant.Stores;
 using FSH.Framework.Core.Exceptions;
 using FSH.Framework.Eventing.Abstractions;
 using FSH.Framework.Persistence;
@@ -68,7 +67,7 @@ public sealed class MultitenancyModule : IModule
             FSH.Framework.Shared.Multitenancy.ITenantInitialPasswordBuffer,
             Services.TenantInitialPasswordBuffer>();
 
-        builder.Services.AddHeroDbContext<TenantDbContext>();
+        builder.Services.AddHeroGlobalDbContext<TenantDbContext>();
 
         // Replace (not Add) the no-op event tenant scope with a Finbuckle-backed one so background
         // event dispatch establishes the tenant before tenant-filtered handler DbContexts are built.
@@ -84,26 +83,7 @@ public sealed class MultitenancyModule : IModule
             ServiceDescriptor.Scoped<IEventingDrainTargetProvider, TenantStoreDrainTargetProvider>());
 
         builder.Services
-            .AddMultiTenant<AppTenantInfo>(options =>
-            {
-                options.Events.OnTenantResolveCompleted = async context =>
-                {
-                    if (context.MultiTenantContext.StoreInfo is null) return;
-                    if (context.MultiTenantContext.StoreInfo.StoreType != typeof(DistributedCacheStore<AppTenantInfo>))
-                    {
-                        var sp = ((HttpContext)context.Context).RequestServices;
-                        var distributedStore = sp
-                            .GetRequiredService<IEnumerable<IMultiTenantStore<AppTenantInfo>>>()
-                            .FirstOrDefault(s => s.GetType() == typeof(DistributedCacheStore<AppTenantInfo>));
-                        
-                        if (distributedStore is not null)
-                        {
-                            await distributedStore.AddAsync(context.MultiTenantContext.TenantInfo!);
-                        }
-                    }
-                    await Task.CompletedTask;
-                };
-            })
+            .AddMultiTenant<AppTenantInfo, string>()
             // ── Strategy chain — first non-null identifier wins (registration order) ──
             // ClaimStrategy authenticates on its own: UseMultiTenant() runs before UseAuthentication(), so Finbuckle
             // runs the default scheme's handler itself. An authenticated caller resolves to its tenant claim and a
@@ -121,8 +101,8 @@ public sealed class MultitenancyModule : IModule
 
                 return await Task.FromResult(tenantIdentifier.ToString());
             })
-            .WithDistributedCacheStore(TimeSpan.FromMinutes(60))
-            .WithStore<EFCoreStore<TenantDbContext, AppTenantInfo>>(ServiceLifetime.Scoped);
+            .WithDistributedCacheStoreCache(options => options.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(60))
+            .WithEFCoreStore<TenantDbContext, AppTenantInfo, string>();
 
         builder.Services.AddHealthChecks()
             .AddDbContextCheck<TenantDbContext>(
@@ -150,12 +130,15 @@ public sealed class MultitenancyModule : IModule
                 if (!string.IsNullOrEmpty(headerValue) &&
                     !string.Equals(headerValue, MultitenancyConstants.Root.Id, StringComparison.Ordinal))
                 {
-                    var store = ctx.RequestServices.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
-                    var target = await store.GetAsync(headerValue).ConfigureAwait(false);
+                    var store = ctx.RequestServices.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>();
+                    var target = await store.GetAsync(headerValue, ctx.RequestAborted).ConfigureAwait(false);
                     if (target is not null)
                     {
-                        var setter = ctx.RequestServices.GetRequiredService<IMultiTenantContextSetter>();
-                        setter.MultiTenantContext = new MultiTenantContext<AppTenantInfo>(target);
+                        // Finbuckle 11 only allows one tenant assignment per ambient scope.
+                        var context = ctx.RequestServices.GetRequiredService<ITenantContext<AppTenantInfo, string>>();
+                        using var targetScope = new TenantScope(context, target);
+                        await next(ctx).ConfigureAwait(false);
+                        return;
                     }
                 }
             }
@@ -171,15 +154,15 @@ public sealed class MultitenancyModule : IModule
             var isOperator = string.Equals(callerTenant, MultitenancyConstants.Root.Id, StringComparison.Ordinal);
             if (!isOperator)
             {
-                var accessor = ctx.RequestServices.GetRequiredService<IMultiTenantContextAccessor<AppTenantInfo>>();
-                var tenant = accessor.MultiTenantContext?.TenantInfo;
+                var accessor = ctx.RequestServices.GetRequiredService<ITenantContext<AppTenantInfo, string>>();
+                var tenant = accessor.TenantInfo;
 
                 // An authenticated request normally resolves through the claim strategy; if nothing resolved,
                 // fall back to the caller's claim.
                 if (tenant is null && !string.IsNullOrEmpty(callerTenant))
                 {
-                    var store = ctx.RequestServices.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
-                    tenant = await store.GetAsync(callerTenant).ConfigureAwait(false);
+                    var store = ctx.RequestServices.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>();
+                    tenant = await store.GetAsync(callerTenant, ctx.RequestAborted).ConfigureAwait(false);
                 }
 
                 if (tenant is not null &&

@@ -23,9 +23,9 @@ public static class PermissionConstants
     }
 
     public static IReadOnlyList<FshPermission> All => _all.AsReadOnly();
-    public static IReadOnlyList<FshPermission> Root => [.. _all.Where(p => p.IsRoot)];
-    public static IReadOnlyList<FshPermission> Admin => [.. _all.Where(p => !p.IsRoot)];
-    public static IReadOnlyList<FshPermission> Basic => [.. _all.Where(p => p.IsBasic)];
+    public static IReadOnlyList<FshPermission> Root => _all.FindAll(p => p.IsRoot);
+    public static IReadOnlyList<FshPermission> Admin => _all.FindAll(p => !p.IsRoot);
+    public static IReadOnlyList<FshPermission> Basic => _all.FindAll(p => p.IsBasic);
 }
 
 public record FshPermission(string Description, string Action, string Resource, bool IsBasic = false, bool IsRoot = false)

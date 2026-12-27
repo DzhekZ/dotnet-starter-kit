@@ -29,7 +29,7 @@ internal sealed class UserRegistrationService(
     IdentityDbContext db,
     IJobService jobService,
     IMailService mailService,
-    IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
+    ITenantContext<AppTenantInfo, string> multiTenantContextAccessor,
     IOutboxStore outboxStore,
     IStringLocalizer<IdentityResources> localizer) : IUserRegistrationService
 {
@@ -169,7 +169,7 @@ internal sealed class UserRegistrationService(
 
     private void EnsureValidTenant()
     {
-        if (string.IsNullOrWhiteSpace(multiTenantContextAccessor?.MultiTenantContext?.TenantInfo?.Id))
+        if (string.IsNullOrWhiteSpace(multiTenantContextAccessor?.TenantInfo?.Id))
         {
             throw new UnauthorizedException("invalid tenant").Localized("Error.InvalidTenant");
         }
@@ -339,7 +339,7 @@ internal sealed class UserRegistrationService(
         string source,
         CancellationToken cancellationToken = default)
     {
-        var tenantId = multiTenantContextAccessor.MultiTenantContext.TenantInfo?.Id;
+        var tenantId = multiTenantContextAccessor.TenantInfo?.Id;
         user.RecordRegistered(tenantId);
 
         await db.SaveChangesAsync(cancellationToken);
@@ -375,7 +375,7 @@ internal sealed class UserRegistrationService(
         verificationUri = QueryHelpers.AddQueryString(
             verificationUri,
             MultitenancyConstants.Identifier,
-            multiTenantContextAccessor?.MultiTenantContext?.TenantInfo?.Id!);
+            multiTenantContextAccessor?.TenantInfo?.Id!);
 
         return verificationUri;
     }

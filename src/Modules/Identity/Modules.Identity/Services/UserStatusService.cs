@@ -15,7 +15,7 @@ namespace FSH.Modules.Identity.Services;
 
 internal sealed class UserStatusService(
     UserManager<FshUser> userManager,
-    IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
+    ITenantContext<AppTenantInfo, string> multiTenantContextAccessor,
     ICurrentUser currentUser,
     IAuditClient auditClient) : IUserStatusService
 {
@@ -39,7 +39,7 @@ internal sealed class UserStatusService(
 
     private void EnsureValidTenant()
     {
-        if (string.IsNullOrWhiteSpace(multiTenantContextAccessor?.MultiTenantContext?.TenantInfo?.Id))
+        if (string.IsNullOrWhiteSpace(multiTenantContextAccessor?.TenantInfo?.Id))
         {
             throw new UnauthorizedException("invalid tenant").Localized("Error.InvalidTenant");
         }
@@ -70,7 +70,7 @@ internal sealed class UserStatusService(
             Actor: actor,
             TargetUser: targetUser,
             ActivateUser: activateUser,
-            TenantId: multiTenantContextAccessor?.MultiTenantContext?.TenantInfo?.Id);
+            TenantId: multiTenantContextAccessor?.TenantInfo?.Id);
     }
 
     private async Task ValidateTogglePermissionsAsync(

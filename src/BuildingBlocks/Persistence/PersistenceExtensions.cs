@@ -1,3 +1,5 @@
+using Finbuckle.MultiTenant.EntityFrameworkCore;
+using Finbuckle.MultiTenant.EntityFrameworkCore.Extensions;
 using FSH.Framework.Persistence.Inteceptors;
 using FSH.Framework.Shared.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -47,24 +49,29 @@ public static class PersistenceExtensions
     /// <returns>The service collection for method chaining.</returns>
     /// <exception cref="ArgumentNullException">Thrown when services is null.</exception>
     public static IServiceCollection AddHeroDbContext<TContext>(this IServiceCollection services)
-        where TContext : DbContext
+        where TContext : DbContext, IMultiTenantDbContext<string>
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddDbContext<TContext>((sp, options) =>
-        {
-            var env = sp.GetRequiredService<IHostEnvironment>();
-            var dbConfig = sp.GetRequiredService<IOptions<DatabaseOptions>>().Value;
-
-            // Every context in the scope gets the same DbConnection object, so a write on one can
-            // join a transaction opened on another (see IScopedDbConnectionProvider).
-            var connection = sp.GetRequiredService<IScopedDbConnectionProvider>()
-                .GetConnection(dbConfig.Provider, dbConfig.ConnectionString);
-
-            options.ConfigureHeroDatabase(dbConfig.Provider, connection, dbConfig.MigrationsAssembly, env.IsDevelopment());
-            options.AddInterceptors(sp.GetServices<ISaveChangesInterceptor>());
-            options.AddInterceptors(sp.GetRequiredService<AmbientDbTransactionRegistry>());
-        });
+        services.AddMultiTenantDbContext<TContext, string>(ConfigureContext);
         return services;
+    }
+
+    public static IServiceCollection AddHeroGlobalDbContext<TContext>(this IServiceCollection services)
+        where TContext : DbContext => services.AddDbContext<TContext>(ConfigureContext);
+
+    private static void ConfigureContext(IServiceProvider sp, DbContextOptionsBuilder options)
+    {
+        var env = sp.GetRequiredService<IHostEnvironment>();
+        var dbConfig = sp.GetRequiredService<IOptions<DatabaseOptions>>().Value;
+
+        // Every context in the scope gets the same DbConnection object, so a write on one can
+        // join a transaction opened on another (see IScopedDbConnectionProvider).
+        var connection = sp.GetRequiredService<IScopedDbConnectionProvider>()
+            .GetConnection(dbConfig.Provider, dbConfig.ConnectionString);
+
+        options.ConfigureHeroDatabase(dbConfig.Provider, connection, dbConfig.MigrationsAssembly, env.IsDevelopment());
+        options.AddInterceptors(sp.GetServices<ISaveChangesInterceptor>());
+        options.AddInterceptors(sp.GetRequiredService<AmbientDbTransactionRegistry>());
     }
 }

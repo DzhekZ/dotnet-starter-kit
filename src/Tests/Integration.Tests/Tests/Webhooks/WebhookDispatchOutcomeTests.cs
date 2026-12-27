@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
 using FSH.Framework.Shared.Multitenancy;
@@ -167,10 +168,9 @@ public sealed class WebhookDispatchOutcomeTests
 
         // Set Finbuckle tenant context INLINE and BEFORE resolving the DbContext: the AsyncLocal mutation
         // must happen in this method body (not an awaited helper) or its tenant query filter NREs on a null.
-        var tenant = await sp.GetRequiredService<IMultiTenantStore<AppTenantInfo>>()
+        var tenant = await sp.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>()
             .GetAsync(TestConstants.RootTenantId).ConfigureAwait(false);
-        sp.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        sp.BeginTenantScope<string>(tenant ?? throw new InvalidOperationException("Test tenant was not found."));
 
         var db = sp.GetRequiredService<WebhookDbContext>();
         return await db.Deliveries

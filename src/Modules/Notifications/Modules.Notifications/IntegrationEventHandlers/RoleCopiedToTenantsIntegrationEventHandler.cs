@@ -23,7 +23,7 @@ namespace FSH.Modules.Notifications.IntegrationEventHandlers;
 public sealed partial class RoleCopiedToTenantsIntegrationEventHandler(
     NotificationsDbContext db,
     IHubContext<AppHub> hub,
-    IMultiTenantContextAccessor<AppTenantInfo> tenantAccessor,
+    ITenantContext<AppTenantInfo, string> tenantAccessor,
     ILogger<RoleCopiedToTenantsIntegrationEventHandler> logger)
     : IIntegrationEventHandler<RoleCopiedToTenantsIntegrationEvent>
 {
@@ -40,7 +40,7 @@ public sealed partial class RoleCopiedToTenantsIntegrationEventHandler(
         }
 
         // Fail loud on a tenant mismatch rather than write to the wrong tenant: the DbContext captures its tenant at construction.
-        var ambientTenantId = tenantAccessor.MultiTenantContext?.TenantInfo?.Id;
+        var ambientTenantId = tenantAccessor.TenantInfo?.Id;
         if (!string.Equals(ambientTenantId, @event.TenantId, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(

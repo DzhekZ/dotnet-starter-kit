@@ -17,7 +17,7 @@ namespace FSH.Modules.Auditing.Persistence;
 public sealed class AuditDbContext : BaseDbContext
 {
     public AuditDbContext(
-    IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
+    ITenantContext<AppTenantInfo, string> multiTenantContextAccessor,
     DbContextOptions<AuditDbContext> options,
     IOptions<DatabaseOptions> settings,
     IHostEnvironment environment) : base(multiTenantContextAccessor, options, settings, environment) { }

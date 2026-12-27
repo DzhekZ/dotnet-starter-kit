@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
 using FSH.Framework.Shared.Multitenancy;
 using FSH.Framework.Shared.Persistence;
@@ -19,7 +20,7 @@ public sealed class TenantServiceStatusBoundaryTests
     private const int GraceDays = 7;
     private static readonly DateTime ValidUpto = new(2031, 6, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    private readonly IMultiTenantStore<AppTenantInfo> _store = Substitute.For<IMultiTenantStore<AppTenantInfo>>();
+    private readonly IMultiTenantStore<AppTenantInfo, string> _store = Substitute.For<IMultiTenantStore<AppTenantInfo, string>>();
     private readonly TimeProvider _clock = Substitute.For<TimeProvider>();
 
     [Theory]
@@ -38,10 +39,11 @@ public sealed class TenantServiceStatusBoundaryTests
             Plan = "pro",
             ValidUpto = ValidUpto,
         };
-        _store.GetAsync(tenantId).Returns(tenant);
+        _store.GetAsync(tenantId, Arg.Any<CancellationToken>()).Returns(tenant);
 
         var sut = new TenantService(
             _store,
+            new TenantManager<AppTenantInfo, string>(_store, [], NullLoggerFactory.Instance),
             Options.Create(new DatabaseOptions { ConnectionString = "Host=localhost;Database=fsh;Username=x;Password=y" }),
             serviceProvider: null!,
             dbContext: null!,

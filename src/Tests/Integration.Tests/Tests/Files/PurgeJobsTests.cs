@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using System.Reflection;
 using System.Security.Cryptography;
 using Finbuckle.MultiTenant;
@@ -144,10 +145,9 @@ public sealed class PurgeJobsTests
     {
         // Set the Finbuckle tenant context INLINE in this scope — the FilesDbContext tenant filter
         // dereferences it, so a missing context surfaces as an NRE.
-        var tenant = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>()
+        var tenant = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>()
             .GetAsync(TestConstants.RootTenantId).GetAwaiter().GetResult();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext =
-            new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant ?? throw new InvalidOperationException("Test tenant was not found."));
     }
 
     private async Task<bool> ObjectExistsAsync(string storageKey)

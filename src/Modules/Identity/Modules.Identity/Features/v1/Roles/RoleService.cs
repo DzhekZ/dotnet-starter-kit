@@ -18,7 +18,7 @@ namespace FSH.Modules.Identity.Features.v1.Roles;
 
 public sealed class RoleService(RoleManager<FshRole> roleManager,
     IdentityDbContext context,
-    IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
+    ITenantContext<AppTenantInfo, string> multiTenantContextAccessor,
     ICurrentUser currentUser,
     IUserPermissionService userPermissionService) : IRoleService
 {
@@ -208,7 +208,7 @@ public sealed class RoleService(RoleManager<FshRole> roleManager,
 
     private void FilterRootPermissions(List<string> permissions)
     {
-        if (multiTenantContextAccessor?.MultiTenantContext?.TenantInfo?.Id == MultitenancyConstants.Root.Id)
+        if (multiTenantContextAccessor?.TenantInfo?.Id == MultitenancyConstants.Root.Id)
         {
             // The root operator may manage root-only permissions.
             return;

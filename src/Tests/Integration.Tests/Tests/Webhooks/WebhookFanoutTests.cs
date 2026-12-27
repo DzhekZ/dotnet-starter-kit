@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using System.Collections.Concurrent;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
@@ -180,12 +181,11 @@ public sealed class WebhookFanoutTests
         // its own from the event's TenantId, but the in-memory bus creates a child scope).
         if (!string.IsNullOrWhiteSpace(@event.TenantId))
         {
-            var tenant = await sp.GetRequiredService<IMultiTenantStore<AppTenantInfo>>()
+            var tenant = await sp.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>()
                 .GetAsync(@event.TenantId).ConfigureAwait(false);
             if (tenant is not null)
             {
-                sp.GetRequiredService<IMultiTenantContextSetter>()
-                    .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+                sp.BeginTenantScope<string>(tenant);
             }
         }
 
