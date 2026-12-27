@@ -1,11 +1,11 @@
 name: CodeQL Analysis
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
     paths:
       - 'src/**'
   pull_request:
-    branches: [main]
+    branches: [main, develop]
     paths:
       - 'src/**'
   schedule:
