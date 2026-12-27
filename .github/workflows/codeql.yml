@@ -4,10 +4,14 @@ on:
     branches: [main, develop]
     paths:
       - 'src/**'
+      - 'clients/**'
+      - '.github/workflows/codeql.yml'
   pull_request:
     branches: [main, develop]
     paths:
       - 'src/**'
+      - 'clients/**'
+      - '.github/workflows/codeql.yml'
   schedule:
     - cron: '0 6 * * 1'
 
@@ -31,4 +35,14 @@ jobs:
       # newly published advisory fails restore under TreatWarningsAsErrors and the code scan never runs
       # (that is what broke it every week from 2026-10-19). Backend CI still gates advisories on every PR.
       - run: dotnet build src/FSH.Starter.slnx -c Release -p:NuGetAudit=false
+      - uses: github/codeql-action/analyze@v4
+
+  analyze-clients:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
       - uses: github/codeql-action/analyze@v4
