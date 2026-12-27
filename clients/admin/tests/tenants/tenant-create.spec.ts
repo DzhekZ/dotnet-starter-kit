@@ -41,6 +41,20 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe("tenant create dialog", () => {
+  test("scrolls to Create tenant after expanding Advanced in a short window", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 480 });
+    await page.goto("/tenants");
+    await page.getByRole("button", { name: "New tenant", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: /^Advanced/ }).click();
+    await expect(dialog.getByLabel(/^Connection string/)).toBeVisible();
+    await dialog.hover();
+    await page.mouse.wheel(0, 1000);
+    const submit = dialog.getByRole("button", { name: "Create tenant", exact: true });
+    await expect(submit).toBeInViewport({ ratio: 1 });
+    await submit.click({ trial: true });
+  });
+
   test("renders the core fields and tucks issuer/database behind Advanced", async ({ page }) => {
     await page.goto("/tenants");
 

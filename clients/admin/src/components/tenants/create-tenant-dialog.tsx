@@ -349,7 +349,7 @@ export function CreateTenantDialog({
         else onOpenChange(true);
       }}
     >
-      <DialogContent size="lg" className="overflow-hidden p-0 sm:max-w-3xl">
+      <DialogContent size="lg" className="p-0 sm:max-w-3xl">
         <form onSubmit={onSubmit} className="grid sm:grid-cols-[13.5rem_1fr]">
           {/* ── Live preview rail ── */}
           <PreviewRail
