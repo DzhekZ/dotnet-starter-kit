@@ -43,10 +43,10 @@ public class TenantStoreDrainTargetProviderTests
             "a whitespace connection string is not a dedicated database");
     }
 
-    private static IMultiTenantStore<AppTenantInfo> StoreWith(params AppTenantInfo[] tenants)
+    private static IMultiTenantStore<AppTenantInfo, string> StoreWith(params AppTenantInfo[] tenants)
     {
-        var store = Substitute.For<IMultiTenantStore<AppTenantInfo>>();
-        store.GetAllAsync().Returns(tenants.AsEnumerable());
+        var store = Substitute.For<IMultiTenantStore<AppTenantInfo, string>>();
+        store.GetAllAsync(Arg.Any<CancellationToken>()).Returns(tenants.AsEnumerable());
         return store;
     }
 

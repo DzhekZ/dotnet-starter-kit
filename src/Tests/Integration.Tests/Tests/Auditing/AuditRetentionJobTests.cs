@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
 using FSH.Framework.Shared.Multitenancy;
@@ -80,11 +81,10 @@ public sealed class AuditRetentionJobTests
     {
         using var scope = _factory.Services.CreateScope();
         var tenant = await scope.ServiceProvider
-            .GetRequiredService<IMultiTenantStore<AppTenantInfo>>()
+            .GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>()
             .GetAsync(tenantId);
         tenant.ShouldNotBeNull();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var record = new AuditRecord
         {
@@ -108,11 +108,10 @@ public sealed class AuditRetentionJobTests
     {
         using var scope = _factory.Services.CreateScope();
         var tenant = await scope.ServiceProvider
-            .GetRequiredService<IMultiTenantStore<AppTenantInfo>>()
+            .GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>()
             .GetAsync(tenantId);
         tenant.ShouldNotBeNull();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
         return await db.AuditRecords.AsNoTracking().AnyAsync(a => a.Id == auditId);

@@ -169,7 +169,7 @@ public sealed class AuditBackgroundWorkerTests
         {
             _publisher = new ChannelAuditPublisher(
                 new HttpContextAccessor(),
-                Substitute.For<IMultiTenantContextAccessor<AppTenantInfo>>(),
+                Substitute.For<ITenantContext<AppTenantInfo, string>>(),
                 TimeProvider.System);
 
             // A flush interval far longer than any test: only reaching the batch size triggers a flush,

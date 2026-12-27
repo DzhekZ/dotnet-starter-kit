@@ -14,7 +14,7 @@ public class ApplicationUserConfig : IEntityTypeConfiguration<FshUser>
 
         builder
             .ToTable("Users", IdentityModuleConstants.SchemaName)
-            .IsMultiTenant();
+            .IsMultiTenant<string>();
 
         builder
             .Property(u => u.ObjectId)
@@ -37,7 +37,7 @@ public class ApplicationRoleConfig : IEntityTypeConfiguration<FshRole>
 
         builder
             .ToTable("Roles", IdentityModuleConstants.SchemaName)
-            .IsMultiTenant()
+            .IsMultiTenant<string>()
                 .AdjustUniqueIndexes();
     }
 }
@@ -50,7 +50,7 @@ public class ApplicationRoleClaimConfig : IEntityTypeConfiguration<FshRoleClaim>
 
         builder
             .ToTable("RoleClaims", IdentityModuleConstants.SchemaName)
-            .IsMultiTenant();
+            .IsMultiTenant<string>();
 
         // One row per grant. ClaimValue is nullable and PostgreSQL treats NULLs as distinct here,
         // which is fine: a null-valued claim grants nothing and the permission sync removes it.
@@ -69,7 +69,7 @@ public class IdentityUserRoleConfig : IEntityTypeConfiguration<IdentityUserRole<
 
         builder
             .ToTable("UserRoles", IdentityModuleConstants.SchemaName)
-            .IsMultiTenant();
+            .IsMultiTenant<string>();
     }
 }
 
@@ -81,7 +81,7 @@ public class IdentityUserClaimConfig : IEntityTypeConfiguration<IdentityUserClai
 
         builder
             .ToTable("UserClaims", IdentityModuleConstants.SchemaName)
-            .IsMultiTenant();
+            .IsMultiTenant<string>();
     }
 }
 
@@ -93,7 +93,7 @@ public class IdentityUserLoginConfig : IEntityTypeConfiguration<IdentityUserLogi
 
         builder
             .ToTable("UserLogins", IdentityModuleConstants.SchemaName)
-            .IsMultiTenant();
+            .IsMultiTenant<string>();
     }
 }
 
@@ -105,6 +105,6 @@ public class IdentityUserTokenConfig : IEntityTypeConfiguration<IdentityUserToke
 
         builder
             .ToTable("UserTokens", IdentityModuleConstants.SchemaName)
-            .IsMultiTenant();
+            .IsMultiTenant<string>();
     }
 }

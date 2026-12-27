@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
 using FSH.Framework.Shared.Multitenancy;
@@ -98,10 +99,9 @@ public sealed class ForwardedHeadersIpTests
     {
         using var scope = _factory.Services.CreateScope();
 
-        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
+        var tenantStore = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>();
         var tenant = await tenantStore.GetAsync(TestConstants.RootTenantId);
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext =
-            new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant ?? throw new InvalidOperationException("Test tenant was not found."));
 
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         return await db.UserSessions

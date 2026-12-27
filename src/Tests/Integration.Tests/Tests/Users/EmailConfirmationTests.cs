@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using Integration.Tests.Infrastructure;
 using FSH.Modules.Identity.Contracts.v1.Users.RegisterUser;
 using FSH.Modules.Identity.Domain;
@@ -33,8 +34,8 @@ public sealed class EmailConfirmationTests
         using var scope = _factory.Services.CreateScope();
         
         // Set tenant context for UserManager
-        var tenant = await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>().GetAsync(TestConstants.RootTenantId);
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        var tenant = await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>().GetAsync(TestConstants.RootTenantId);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant ?? throw new InvalidOperationException("Test tenant was not found."));
 
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<FshUser>>();
         var email = $"newuser_{Guid.NewGuid()}@test.com";
@@ -66,8 +67,8 @@ public sealed class EmailConfirmationTests
         
         // Verify user is now confirmed in a fresh scope to avoid stale EF cache
         using var assertScope = _factory.Services.CreateScope();
-        var assertTenant = await assertScope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>().GetAsync(TestConstants.RootTenantId);
-        assertScope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext = new MultiTenantContext<AppTenantInfo>(assertTenant);
+        var assertTenant = await assertScope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>().GetAsync(TestConstants.RootTenantId);
+        assertScope.ServiceProvider.BeginTenantScope<string>(assertTenant ?? throw new InvalidOperationException("Test tenant was not found."));
         var assertUserManager = assertScope.ServiceProvider.GetRequiredService<UserManager<FshUser>>();
         
         var updatedUser = await assertUserManager.FindByIdAsync(user.Id.ToString());
@@ -82,8 +83,8 @@ public sealed class EmailConfirmationTests
         using var scope = _factory.Services.CreateScope();
 
         // Set tenant context for UserManager
-        var tenant = await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>().GetAsync(TestConstants.RootTenantId);
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        var tenant = await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>().GetAsync(TestConstants.RootTenantId);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant ?? throw new InvalidOperationException("Test tenant was not found."));
 
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<FshUser>>();
         var email = $"invalid_{Guid.NewGuid()}@test.com";

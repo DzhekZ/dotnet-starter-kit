@@ -20,7 +20,7 @@ public sealed class ChannelAuditPublisher : IAuditPublisher
     private readonly Channel<AuditEnvelope> _security;
     private readonly int _defaultCapacity;
     private readonly IHttpContextAccessor _httpContextAccessor;
-    private readonly IMultiTenantContextAccessor<AppTenantInfo> _tenantAccessor;
+    private readonly ITenantContext<AppTenantInfo, string> _tenantAccessor;
     private readonly TimeProvider _timeProvider;
 
     public IAuditScope CurrentScope =>
@@ -29,7 +29,7 @@ public sealed class ChannelAuditPublisher : IAuditPublisher
 
     public ChannelAuditPublisher(
         IHttpContextAccessor httpContextAccessor,
-        IMultiTenantContextAccessor<AppTenantInfo> tenantAccessor,
+        ITenantContext<AppTenantInfo, string> tenantAccessor,
         TimeProvider timeProvider,
         int capacity = 50_000,
         int securityCapacity = 50_000)
@@ -160,8 +160,9 @@ public sealed class ChannelAuditPublisher : IAuditPublisher
 
         if (!needTenant && !needTrace && !needSpan) return env;
 
-        var ambientTenant = needTenant
-            ? _tenantAccessor.MultiTenantContext?.TenantInfo?.Id
+        // Catalog bootstrap and background work can publish before a tenant scope exists.
+        var ambientTenant = needTenant && _tenantAccessor is not ITenantScopeProvider { HasScope: false }
+            ? _tenantAccessor.TenantInfo?.Id
             : null;
         var activity = Activity.Current;
 

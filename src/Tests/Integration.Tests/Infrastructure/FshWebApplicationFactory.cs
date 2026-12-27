@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using System.Reflection;
 using Amazon.S3;
 using Amazon.S3.Model;
@@ -101,7 +102,7 @@ public sealed class FshWebApplicationFactory : WebApplicationFactory<Program>, I
     {
         ArgumentNullException.ThrowIfNull(tenantIds);
         using var scope = Services.CreateScope();
-        var store = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
+        var store = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>();
         foreach (var tenantId in tenantIds)
         {
             await store.RemoveAsync(tenantId);
@@ -356,8 +357,7 @@ public sealed class FshWebApplicationFactory : WebApplicationFactory<Program>, I
             }
 
             // 3. Run all module migrations (identity, audit, webhook schemas)
-            var setter = scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>();
-            setter.MultiTenantContext = new MultiTenantContext<AppTenantInfo>(rootTenant);
+            scope.ServiceProvider.BeginTenantScope<string>(rootTenant);
 
             foreach (var init in scope.ServiceProvider.GetServices<IDbInitializer>())
             {

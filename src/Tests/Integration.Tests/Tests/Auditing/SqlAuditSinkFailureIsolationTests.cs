@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
 using FSH.Framework.Shared.Multitenancy;
@@ -146,10 +147,9 @@ public sealed class SqlAuditSinkFailureIsolationTests : IAsyncDisposable
     private async Task<List<Guid>> PersistedIdsAsync(string tenantId, AuditEnvelope[] events, CancellationToken ct)
     {
         using var scope = _factory.Services.CreateScope();
-        var tenant = await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>().GetAsync(tenantId);
+        var tenant = await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>().GetAsync(tenantId, ct);
         tenant.ShouldNotBeNull();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext =
-            new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
         var wanted = events.Select(e => e.Id).ToList();

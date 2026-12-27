@@ -19,7 +19,7 @@ public sealed class WebhookFanoutHandlerTests
     private const string TenantId = "tenant-acme";
     private const string EventType = nameof(FakeIntegrationEvent);
 
-    private readonly TestTenantAccessor _tenantAccessor = new();
+    private readonly AmbientTenantContext<AppTenantInfo, string> _tenantAccessor = new();
     private readonly IWebhookDispatcher _dispatcher = Substitute.For<IWebhookDispatcher>();
     private readonly IEventSerializer _serializer = Substitute.For<IEventSerializer>();
     private readonly ILogger<WebhookFanoutHandler<FakeIntegrationEvent>> _logger =
@@ -168,6 +168,8 @@ public sealed class WebhookFanoutHandlerTests
 
     private WebhookDbContext CreateContext()
     {
+        // Finbuckle captures the tenant at construction, before the first tracked entity.
+        SetTenant(TenantId);
         var options = new DbContextOptionsBuilder<WebhookDbContext>()
             .UseInMemoryDatabase($"webhooks-{Guid.NewGuid():N}")
             .Options;
@@ -179,12 +181,8 @@ public sealed class WebhookFanoutHandlerTests
         return new WebhookDbContext(_tenantAccessor, options, settings, environment);
     }
 
-    private async Task<Guid> SeedSubscriptionAsync(WebhookDbContext db, string[] events, bool isActive)
+    private static async Task<Guid> SeedSubscriptionAsync(WebhookDbContext db, string[] events, bool isActive)
     {
-        // Install tenant context so Finbuckle stamps the seeded row (Overwrite mode)
-        // and the handler's tenant-filtered read can see it.
-        SetTenant(TenantId);
-
         WebhookSubscription sub = WebhookSubscription.Create("https://example.com/hook", events, "hash");
         if (!isActive)
         {
@@ -197,25 +195,13 @@ public sealed class WebhookFanoutHandlerTests
         return sub.Id;
     }
 
-    private void SetTenant(string tenantId) =>
-        ((IMultiTenantContextSetter)_tenantAccessor).MultiTenantContext =
-            new MultiTenantContext<AppTenantInfo>(new AppTenantInfo(tenantId, tenantId));
+    private void SetTenant(string tenantId)
+    {
+        _tenantAccessor.BeginScope();
+        _tenantAccessor.TenantInfo = new AppTenantInfo(tenantId, tenantId);
+    }
 
     #endregion
-
-    private sealed class TestTenantAccessor : IMultiTenantContextAccessor<AppTenantInfo>, IMultiTenantContextSetter
-    {
-        private IMultiTenantContext<AppTenantInfo> _context = new MultiTenantContext<AppTenantInfo>(new AppTenantInfo());
-
-        public IMultiTenantContext<AppTenantInfo> MultiTenantContext => _context;
-
-        IMultiTenantContext IMultiTenantContextAccessor.MultiTenantContext => _context;
-
-        IMultiTenantContext IMultiTenantContextSetter.MultiTenantContext
-        {
-            set => _context = (IMultiTenantContext<AppTenantInfo>)value;
-        }
-    }
 }
 
 public sealed record FakeIntegrationEvent(string? TenantId) : IIntegrationEvent

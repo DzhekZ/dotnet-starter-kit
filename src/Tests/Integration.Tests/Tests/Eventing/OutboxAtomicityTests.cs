@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
 using FSH.Framework.Eventing.Abstractions;
@@ -35,8 +36,7 @@ public sealed class OutboxAtomicityTests
     {
         var (scope, tenant) = await NewScopeAsync();
         using var scopeHandle = scope;
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
 
         var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
@@ -51,8 +51,7 @@ public sealed class OutboxAtomicityTests
     {
         var (scope, tenant) = await NewScopeAsync();
         using var scopeHandle = scope;
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
         var store = scope.ServiceProvider.GetRequiredService<IOutboxStore>();
@@ -80,8 +79,7 @@ public sealed class OutboxAtomicityTests
     {
         var (scope, tenant) = await NewScopeAsync();
         using var scopeHandle = scope;
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
         var store = scope.ServiceProvider.GetRequiredService<IOutboxStore>();
@@ -109,8 +107,7 @@ public sealed class OutboxAtomicityTests
     {
         var (scope, tenant) = await NewScopeAsync();
         using var scopeHandle = scope;
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var store = scope.ServiceProvider.GetRequiredService<IOutboxStore>();
         var eventId = Guid.CreateVersion7();
@@ -126,8 +123,7 @@ public sealed class OutboxAtomicityTests
     {
         var (scope, tenant) = await NewScopeAsync();
         using var scopeHandle = scope;
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
         var store = scope.ServiceProvider.GetRequiredService<IOutboxStore>();
@@ -167,8 +163,7 @@ public sealed class OutboxAtomicityTests
         // A fresh scope: the assertion must read committed state, not the writing context's tracker.
         var (scope, tenant) = await NewScopeAsync();
         using var scopeHandle = scope;
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var eventing = scope.ServiceProvider.GetRequiredService<EventingDbContext>();
 
@@ -180,8 +175,7 @@ public sealed class OutboxAtomicityTests
     {
         var (scope, tenant) = await NewScopeAsync();
         using var scopeHandle = scope;
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
 
         var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
 
@@ -199,7 +193,7 @@ public sealed class OutboxAtomicityTests
     {
         var scope = _factory.Services.CreateScope();
         var tenant = await scope.ServiceProvider
-            .GetRequiredService<IMultiTenantStore<AppTenantInfo>>()
+            .GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>()
             .GetAsync(TestConstants.RootTenantId);
         return (scope, tenant!);
     }

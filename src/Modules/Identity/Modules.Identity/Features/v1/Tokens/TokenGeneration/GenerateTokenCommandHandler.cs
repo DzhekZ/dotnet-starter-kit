@@ -23,7 +23,7 @@ public sealed class GenerateTokenCommandHandler
     private readonly ISecurityAudit _securityAudit;
     private readonly IRequestContext _requestContext;
     private readonly IOutboxStore _outboxStore;
-    private readonly IMultiTenantContextAccessor<AppTenantInfo> _multiTenantContextAccessor;
+    private readonly ITenantContext<AppTenantInfo, string> _multiTenantContextAccessor;
     private readonly ISessionService _sessionService;
     private readonly ILogger<GenerateTokenCommandHandler> _logger;
 
@@ -33,7 +33,7 @@ public sealed class GenerateTokenCommandHandler
         ISecurityAudit securityAudit,
         IRequestContext requestContext,
         IOutboxStore outboxStore,
-        IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
+        ITenantContext<AppTenantInfo, string> multiTenantContextAccessor,
         ISessionService sessionService,
         ILogger<GenerateTokenCommandHandler> logger)
     {
@@ -128,7 +128,7 @@ public sealed class GenerateTokenCommandHandler
             ct: cancellationToken).ConfigureAwait(false);
 
         // 4) Enqueue integration event for token generation (sample event for testing eventing)
-        var tenantId = _multiTenantContextAccessor.MultiTenantContext?.TenantInfo?.Id;
+        var tenantId = _multiTenantContextAccessor.TenantInfo?.Id;
         var correlationId = Guid.NewGuid().ToString();
 
         var integrationEvent = new TokenGeneratedIntegrationEvent(

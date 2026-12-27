@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using System.Reflection;
 using Amazon.S3;
 using Amazon.S3.Model;
@@ -278,8 +279,7 @@ public sealed class MiddlewareWebApplicationFactory : WebApplicationFactory<Prog
             }
 
             // 3. Run all module migrations (identity, audit, webhook schemas)
-            var setter = scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>();
-            setter.MultiTenantContext = new MultiTenantContext<AppTenantInfo>(rootTenant);
+            scope.ServiceProvider.BeginTenantScope<string>(rootTenant);
 
             foreach (var init in scope.ServiceProvider.GetServices<IDbInitializer>())
             {

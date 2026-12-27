@@ -67,11 +67,11 @@ public sealed class SqlAuditSink : IAuditSink
     private async Task WriteTenantAsync(string? tenantId, List<AuditEnvelope> events, CancellationToken ct)
     {
         using var scope = _scopeFactory.CreateScope();
-        var store = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
+        var store = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>();
 
         var tenantInfo = tenantId is null
-            ? await store.GetAsync(MultitenancyConstants.Root.Id).ConfigureAwait(false)
-            : await store.GetAsync(tenantId).ConfigureAwait(false);
+            ? await store.GetAsync(MultitenancyConstants.Root.Id, ct).ConfigureAwait(false)
+            : await store.GetAsync(tenantId, ct).ConfigureAwait(false);
 
         if (tenantInfo is null)
         {
@@ -79,8 +79,7 @@ public sealed class SqlAuditSink : IAuditSink
             return;
         }
 
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenantInfo);
+        using var ambientScope = new TenantScope(scope.ServiceProvider.GetRequiredService<ITenantContext<AppTenantInfo, string>>(), tenantInfo);
 
         var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
 

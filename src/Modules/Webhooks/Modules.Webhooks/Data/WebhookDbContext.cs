@@ -12,7 +12,7 @@ namespace FSH.Modules.Webhooks.Data;
 public sealed class WebhookDbContext : BaseDbContext
 {
     public WebhookDbContext(
-        IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
+        ITenantContext<AppTenantInfo, string> multiTenantContextAccessor,
         DbContextOptions<WebhookDbContext> options,
         IOptions<DatabaseOptions> settings,
         IHostEnvironment environment) : base(multiTenantContextAccessor, options, settings, environment) { }

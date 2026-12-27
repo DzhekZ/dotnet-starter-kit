@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using System.Security.Cryptography;
 using Amazon.S3;
 using Amazon.S3.Model;
@@ -426,7 +427,7 @@ public sealed class StorageVisibilityRootTests
             var metered = new QuotaMeteredStorageService(
                 scope.ServiceProvider.GetRequiredService<IStorageService>(),
                 quotas,
-                scope.ServiceProvider.GetRequiredService<IMultiTenantContextAccessor<AppTenantInfo>>(),
+                scope.ServiceProvider.GetRequiredService<ITenantContext<AppTenantInfo, string>>(),
                 NullLogger<QuotaMeteredStorageService>.Instance);
             var relocator = ActivatorUtilities.CreateInstance<FileStorageRelocator>(scope.ServiceProvider, metered, outbox);
 
@@ -729,11 +730,10 @@ public sealed class StorageVisibilityRootTests
     // so this stays synchronous and is called in the same method that resolves the DbContext.
     private static void SetTenant(IServiceScope scope, string tenantId)
     {
-        var tenant = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>()
+        var tenant = scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>()
             .GetAsync(tenantId).GetAwaiter().GetResult();
         tenant.ShouldNotBeNull();
-        scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext =
-            new MultiTenantContext<AppTenantInfo>(tenant);
+        scope.ServiceProvider.BeginTenantScope<string>(tenant);
     }
 
     private static async Task<byte[]> DownloadViaPresignedUrlAsync(HttpClient client, Guid id)

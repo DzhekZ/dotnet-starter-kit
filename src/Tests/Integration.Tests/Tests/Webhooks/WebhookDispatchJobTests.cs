@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using System.Reflection;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
@@ -90,10 +91,9 @@ public sealed class WebhookDispatchJobTests
         // The job must have persisted a delivery row tagged with the unique event type.
         using var readScope = _factory.Services.CreateScope();
         var tenant = await readScope.ServiceProvider
-            .GetRequiredService<IMultiTenantStore<AppTenantInfo>>()
+            .GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>()
             .GetAsync(TestConstants.RootTenantId);
-        readScope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        readScope.ServiceProvider.BeginTenantScope<string>(tenant ?? throw new InvalidOperationException("Test tenant was not found."));
 
         var db = readScope.ServiceProvider.GetRequiredService<WebhookDbContext>();
         var delivery = await db.Deliveries

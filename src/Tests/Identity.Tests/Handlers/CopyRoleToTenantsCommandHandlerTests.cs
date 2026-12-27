@@ -38,8 +38,8 @@ public sealed class CopyRoleToTenantsCommandHandlerTests
 
     private readonly IRoleService _rootRoles = Substitute.For<IRoleService>();
     private readonly IRoleService _tenantRoles = Substitute.For<IRoleService>();
-    private readonly IMultiTenantStore<AppTenantInfo> _store = Substitute.For<IMultiTenantStore<AppTenantInfo>>();
-    private readonly IMultiTenantContextAccessor<AppTenantInfo> _accessor = Substitute.For<IMultiTenantContextAccessor<AppTenantInfo>>();
+    private readonly IMultiTenantStore<AppTenantInfo, string> _store = Substitute.For<IMultiTenantStore<AppTenantInfo, string>>();
+    private readonly ITenantContext<AppTenantInfo, string> _accessor = Substitute.For<ITenantContext<AppTenantInfo, string>>();
     private readonly ICurrentUserInitializer _userInitializer = Substitute.For<ICurrentUserInitializer>();
     private readonly IOutboxWriter _outbox = Substitute.For<IOutboxWriter>();
     private readonly IAuditPublisher _audit = Substitute.For<IAuditPublisher>();
@@ -50,7 +50,7 @@ public sealed class CopyRoleToTenantsCommandHandlerTests
     public CopyRoleToTenantsCommandHandlerTests()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(Substitute.For<IMultiTenantContextSetter>());
+        services.AddSingleton<ITenantContext<AppTenantInfo, string>, AmbientTenantContext<AppTenantInfo, string>>();
         services.AddSingleton(_userInitializer);
         services.AddSingleton(_tenantRoles);
 
@@ -87,10 +87,10 @@ public sealed class CopyRoleToTenantsCommandHandlerTests
     private static AppTenantInfo Tenant(string id) => new(id, id, id);
 
     private void SetCurrentTenant(string tenantId) =>
-        _accessor.MultiTenantContext.Returns(new MultiTenantContext<AppTenantInfo>(Tenant(tenantId)));
+        _accessor.TenantInfo.Returns(Tenant(tenantId));
 
     private void SetTenants(params string[] ids) =>
-        _store.GetAllAsync().Returns(ids.Select(Tenant).ToList());
+        _store.GetAllAsync(Arg.Any<CancellationToken>()).Returns(ids.Select(Tenant).ToList());
 
     #region Happy Path
 

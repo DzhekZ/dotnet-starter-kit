@@ -23,7 +23,7 @@ public sealed class UserLocaleTests
     private readonly UserManager<FshUser> _userManager;
     private readonly SignInManager<FshUser> _signInManager;
     private readonly IStorageService _storageService;
-    private readonly IMultiTenantContextAccessor<AppTenantInfo> _tenantAccessor;
+    private readonly ITenantContext<AppTenantInfo, string> _tenantAccessor;
 
     public UserLocaleTests()
     {
@@ -39,7 +39,7 @@ public sealed class UserLocaleTests
             Substitute.For<IUserConfirmation<FshUser>>());
         _signInManager.RefreshSignInAsync(Arg.Any<FshUser>()).Returns(Task.CompletedTask);
         _storageService = Substitute.For<IStorageService>();
-        _tenantAccessor = Substitute.For<IMultiTenantContextAccessor<AppTenantInfo>>();
+        _tenantAccessor = Substitute.For<ITenantContext<AppTenantInfo, string>>();
     }
 
     private UserProfileService CreateSut() =>

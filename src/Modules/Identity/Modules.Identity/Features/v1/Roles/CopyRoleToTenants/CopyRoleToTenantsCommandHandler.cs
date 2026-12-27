@@ -41,8 +41,8 @@ public sealed class CopyRoleToTenantsCommandHandler : ICommandHandler<CopyRoleTo
     private const string SummaryAuditName = "role.copy-to-tenants";
 
     private readonly IRoleService _roleService;
-    private readonly IMultiTenantStore<AppTenantInfo> _tenantStore;
-    private readonly IMultiTenantContextAccessor<AppTenantInfo> _tenantAccessor;
+    private readonly IMultiTenantStore<AppTenantInfo, string> _tenantStore;
+    private readonly ITenantContext<AppTenantInfo, string> _tenantAccessor;
     private readonly ICurrentUser _currentUser;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IOutboxWriter _outbox;
@@ -52,8 +52,8 @@ public sealed class CopyRoleToTenantsCommandHandler : ICommandHandler<CopyRoleTo
 
     public CopyRoleToTenantsCommandHandler(
         IRoleService roleService,
-        IMultiTenantStore<AppTenantInfo> tenantStore,
-        IMultiTenantContextAccessor<AppTenantInfo> tenantAccessor,
+        IMultiTenantStore<AppTenantInfo, string> tenantStore,
+        ITenantContext<AppTenantInfo, string> tenantAccessor,
         ICurrentUser currentUser,
         IServiceScopeFactory scopeFactory,
         IOutboxWriter outbox,
@@ -78,7 +78,7 @@ public sealed class CopyRoleToTenantsCommandHandler : ICommandHandler<CopyRoleTo
 
         // A root operator's request can be scoped to another tenant through the tenant header, so the role
         // looked up below would belong to that tenant. Only a role of the root tenant is copied.
-        if (_tenantAccessor.MultiTenantContext?.TenantInfo?.Id != MultitenancyConstants.Root.Id)
+        if (_tenantAccessor.TenantInfo?.Id != MultitenancyConstants.Root.Id)
         {
             throw new ForbiddenException("Roles can be copied to tenants from the root tenant only.");
         }
@@ -94,7 +94,7 @@ public sealed class CopyRoleToTenantsCommandHandler : ICommandHandler<CopyRoleTo
                 HttpStatusCode.BadRequest);
         }
 
-        var tenants = await _tenantStore.GetAllAsync().ConfigureAwait(false);
+        var tenants = await _tenantStore.GetAllAsync(cancellationToken).ConfigureAwait(false);
         var results = new List<CopyRoleToTenantResult>();
 
         foreach (var tenant in tenants.Where(t => t.Id != MultitenancyConstants.Root.Id).OrderBy(t => t.Id, StringComparer.Ordinal))
@@ -191,7 +191,7 @@ public sealed class CopyRoleToTenantsCommandHandler : ICommandHandler<CopyRoleTo
                 new RoleCopiedToTenantsIntegrationEvent(
                     Id: Guid.NewGuid(),
                     OccurredOnUtc: _time.GetUtcNow().UtcDateTime,
-                    TenantId: _tenantAccessor.MultiTenantContext?.TenantInfo?.Id,
+                    TenantId: _tenantAccessor.TenantInfo?.Id,
                     CorrelationId: Activity.Current?.Id ?? Guid.NewGuid().ToString(),
                     Source: EventSource,
                     RoleId: source.Id,
@@ -213,8 +213,7 @@ public sealed class CopyRoleToTenantsCommandHandler : ICommandHandler<CopyRoleTo
         try
         {
             await using var scope = _scopeFactory.CreateAsyncScope();
-            scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>()
-                .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+            using var ambientScope = new TenantScope(scope.ServiceProvider.GetRequiredService<ITenantContext<AppTenantInfo, string>>(), tenant);
             // Keeps the operator as the author of the new role claims instead of an empty user.
             scope.ServiceProvider.GetRequiredService<ICurrentUserInitializer>()
                 .SetCurrentUserId(_currentUser.GetUserId().ToString());

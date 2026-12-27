@@ -19,10 +19,10 @@ public class IdentityDbContext : MultiTenantIdentityDbContext<FshUser,
     IdentityUserLogin<string>,
     FshRoleClaim,
     IdentityUserToken<string>,
-    IdentityUserPasskey<string>>
+    IdentityUserPasskey<string>,
+    string>
 {
     private readonly DatabaseOptions _settings;
-    private new AppTenantInfo TenantInfo { get; set; }
     private readonly IHostEnvironment _environment;
     public DbSet<PasswordHistory> PasswordHistories => Set<PasswordHistory>();
 
@@ -37,17 +37,17 @@ public class IdentityDbContext : MultiTenantIdentityDbContext<FshUser,
     public DbSet<ImpersonationGrant> ImpersonationGrants => Set<ImpersonationGrant>();
 
     public IdentityDbContext(
-        IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
+        ITenantContext<AppTenantInfo, string> multiTenantContextAccessor,
         DbContextOptions<IdentityDbContext> options,
         IOptions<DatabaseOptions> settings,
-        IHostEnvironment environment) : base(multiTenantContextAccessor, options)
+        IHostEnvironment environment) : base(options)
     {
         ArgumentNullException.ThrowIfNull(multiTenantContextAccessor);
         ArgumentNullException.ThrowIfNull(settings);
 
         _environment = environment;
         _settings = settings.Value;
-        TenantInfo = multiTenantContextAccessor.MultiTenantContext.TenantInfo!;
+        TenantInfo = multiTenantContextAccessor is ITenantScopeProvider { HasScope: false } ? null : multiTenantContextAccessor?.TenantInfo;
     }
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -66,11 +66,11 @@ public class IdentityDbContext : MultiTenantIdentityDbContext<FshUser,
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
-        if (!string.IsNullOrWhiteSpace(TenantInfo?.ConnectionString))
+        if (TenantInfo is AppTenantInfo tenant && !string.IsNullOrWhiteSpace(tenant.ConnectionString))
         {
             optionsBuilder.ConfigureHeroDatabase(
                 _settings.Provider,
-                TenantInfo.ConnectionString,
+                tenant.ConnectionString,
                 _settings.MigrationsAssembly,
                 _environment.IsDevelopment());
         }

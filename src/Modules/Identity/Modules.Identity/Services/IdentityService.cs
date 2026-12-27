@@ -20,7 +20,7 @@ public sealed class IdentityService : IIdentityService
 {
     private readonly UserManager<FshUser> _userManager;
     private readonly ILogger<IdentityService> _logger;
-    private readonly IMultiTenantContextAccessor<AppTenantInfo>? _multiTenantContextAccessor;
+    private readonly ITenantContext<AppTenantInfo, string>? _multiTenantContextAccessor;
     private readonly IGroupRoleService _groupRoleService;
     private readonly TimeProvider _timeProvider;
     private readonly IdentityDbContext _dbContext;
@@ -28,7 +28,7 @@ public sealed class IdentityService : IIdentityService
 
     public IdentityService(
         UserManager<FshUser> userManager,
-        IMultiTenantContextAccessor<AppTenantInfo>? multiTenantContextAccessor,
+        ITenantContext<AppTenantInfo, string>? multiTenantContextAccessor,
         ILogger<IdentityService> logger,
         IGroupRoleService groupRoleService,
         TimeProvider timeProvider,
@@ -174,7 +174,7 @@ public sealed class IdentityService : IIdentityService
 
     private AppTenantInfo GetValidatedTenant()
     {
-        var tenant = _multiTenantContextAccessor!.MultiTenantContext.TenantInfo
+        var tenant = _multiTenantContextAccessor!.TenantInfo
             ?? throw new UnauthorizedException();
 
         if (string.IsNullOrWhiteSpace(tenant.Id))

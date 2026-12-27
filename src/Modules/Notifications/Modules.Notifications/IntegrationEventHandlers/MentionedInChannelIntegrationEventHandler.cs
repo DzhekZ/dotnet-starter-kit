@@ -23,7 +23,7 @@ namespace FSH.Modules.Notifications.IntegrationEventHandlers;
 public sealed class MentionedInChannelIntegrationEventHandler(
     NotificationsDbContext db,
     IHubContext<AppHub> hub,
-    IMultiTenantContextAccessor<AppTenantInfo> tenantAccessor,
+    ITenantContext<AppTenantInfo, string> tenantAccessor,
     ILogger<MentionedInChannelIntegrationEventHandler> logger)
     : IIntegrationEventHandler<MentionedInChannelIntegrationEvent>
 {
@@ -33,7 +33,7 @@ public sealed class MentionedInChannelIntegrationEventHandler(
 
         // Fail loud on a tenant mismatch rather than write to the wrong tenant: the DbContext captures its
         // tenant at construction, so a future publisher omitting the context would leak cross-tenant silently.
-        var ambientTenantId = tenantAccessor.MultiTenantContext.TenantInfo?.Id;
+        var ambientTenantId = tenantAccessor.TenantInfo?.Id;
         if (!string.Equals(ambientTenantId, @event.TenantId, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(

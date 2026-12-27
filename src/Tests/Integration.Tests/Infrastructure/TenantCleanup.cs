@@ -20,6 +20,6 @@ internal static class TenantCleanup
         ArgumentNullException.ThrowIfNull(services);
 
         using var scope = services.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>().RemoveAsync(tenantId);
+        await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>().RemoveAsync(tenantId);
     }
 }

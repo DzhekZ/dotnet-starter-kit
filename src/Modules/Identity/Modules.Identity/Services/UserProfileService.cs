@@ -21,7 +21,7 @@ internal sealed class UserProfileService(
     UserManager<FshUser> userManager,
     SignInManager<FshUser> signInManager,
     IStorageService storageService,
-    IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
+    ITenantContext<AppTenantInfo, string> multiTenantContextAccessor,
     IRequestContextService requestContext,
     IdentityErrorDescriber errorDescriber) : IUserProfileService
 {
@@ -247,7 +247,7 @@ internal sealed class UserProfileService(
 
     private void EnsureValidTenant()
     {
-        if (string.IsNullOrWhiteSpace(multiTenantContextAccessor?.MultiTenantContext?.TenantInfo?.Id))
+        if (string.IsNullOrWhiteSpace(multiTenantContextAccessor?.TenantInfo?.Id))
         {
             throw new UnauthorizedException("invalid tenant").Localized("Error.InvalidTenant");
         }

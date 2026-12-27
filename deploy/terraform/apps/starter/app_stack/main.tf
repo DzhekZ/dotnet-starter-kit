@@ -615,10 +615,10 @@ module "api_service" {
   deregistration_delay           = var.api_deregistration_delay
 
   # Container-level liveness so ECS reports Healthy/Unhealthy instead of "Unknown"
-  # and restarts a wedged task. The `noble` image ships no curl/wget, so we use
+  # and restarts a wedged task. The `resolute` image ships no curl/wget, so we use
   # bash's built-in /dev/tcp to confirm Kestrel is accepting connections on the
   # container port; app-level health is already covered by the ALB probing
-  # /health/live above. REQUIRES the full `noble` image — the chiseled image has
+  # /health/live above. REQUIRES the full `resolute` image — the chiseled image has
   # no shell, so rebuild the API image (deploy --build-api) before applying this.
   container_health_check = {
     command      = ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/${var.api_container_port}"]

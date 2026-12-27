@@ -25,7 +25,7 @@ public sealed class GenerateTokenCommandHandlerTests
     private readonly ISecurityAudit _securityAudit;
     private readonly IRequestContext _requestContext;
     private readonly IOutboxStore _outboxStore;
-    private readonly IMultiTenantContextAccessor<AppTenantInfo> _multiTenantContextAccessor;
+    private readonly ITenantContext<AppTenantInfo, string> _multiTenantContextAccessor;
     private readonly ISessionService _sessionService;
     private readonly ILogger<GenerateTokenCommandHandler> _logger;
     private readonly GenerateTokenCommandHandler _sut;
@@ -38,7 +38,7 @@ public sealed class GenerateTokenCommandHandlerTests
         _securityAudit = Substitute.For<ISecurityAudit>();
         _requestContext = Substitute.For<IRequestContext>();
         _outboxStore = Substitute.For<IOutboxStore>();
-        _multiTenantContextAccessor = Substitute.For<IMultiTenantContextAccessor<AppTenantInfo>>();
+        _multiTenantContextAccessor = Substitute.For<ITenantContext<AppTenantInfo, string>>();
         _sessionService = Substitute.For<ISessionService>();
         _logger = Substitute.For<ILogger<GenerateTokenCommandHandler>>();
 

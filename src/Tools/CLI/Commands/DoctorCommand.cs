@@ -75,12 +75,12 @@ public sealed class DoctorCommand : AsyncCommand
 
         if (!ok) return new(".NET SDK", CheckStatus.Fail, "Not found. Install from https://dotnet.microsoft.com");
 
-        // Any SDK from 10 up builds the net10.0 solution; a newer major (11, 12, ...) is fine.
+        // Any SDK from 11 up builds the net11.0 solution; a newer major (12, 13, ...) is fine.
         string major = version.Split('.', 2)[0];
         bool supported = int.TryParse(major, System.Globalization.NumberStyles.None,
-            System.Globalization.CultureInfo.InvariantCulture, out int majorVersion) && majorVersion >= 10;
+            System.Globalization.CultureInfo.InvariantCulture, out int majorVersion) && majorVersion >= 11;
         return new(".NET SDK", supported ? CheckStatus.Pass : CheckStatus.Fail,
-            supported ? $"v{version}" : $"v{version} (requires .NET 10+)");
+            supported ? $"v{version}" : $"v{version} (requires .NET 11+)");
     }
 
     private static async Task<DoctorCheck> CheckGitAsync(CancellationToken cancellationToken)

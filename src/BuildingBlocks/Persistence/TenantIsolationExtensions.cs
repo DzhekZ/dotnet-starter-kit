@@ -41,7 +41,7 @@ public static class TenantIsolationExtensions
             if (typeof(IGlobalEntity).IsAssignableFrom(entityType.ClrType)) continue;
             if (entityType.FindAnnotation(FinbuckleMultiTenantAnnotation) is not null) continue;
 
-            modelBuilder.Entity(entityType.ClrType).IsMultiTenant().AdjustUniqueIndexes();
+            modelBuilder.Entity(entityType.ClrType).IsMultiTenant<string>().AdjustUniqueIndexes();
         }
     }
 }

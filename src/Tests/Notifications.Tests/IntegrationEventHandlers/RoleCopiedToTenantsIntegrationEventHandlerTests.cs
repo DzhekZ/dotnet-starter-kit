@@ -64,7 +64,7 @@ public sealed class RoleCopiedToTenantsIntegrationEventHandlerTests
         var handler = new RoleCopiedToTenantsIntegrationEventHandler(
             null!,
             hub,
-            Substitute.For<IMultiTenantContextAccessor<AppTenantInfo>>(),
+            Substitute.For<ITenantContext<AppTenantInfo, string>>(),
             NullLogger<RoleCopiedToTenantsIntegrationEventHandler>.Instance);
 
         await handler.HandleAsync(Event(nobody: true), TestContext.Current.CancellationToken);
@@ -75,10 +75,8 @@ public sealed class RoleCopiedToTenantsIntegrationEventHandlerTests
     [Fact]
     public async Task HandleAsync_Should_Throw_When_TheAmbientTenantIsNotTheOneOfTheEvent()
     {
-        var accessor = Substitute.For<IMultiTenantContextAccessor<AppTenantInfo>>();
-        var context = Substitute.For<IMultiTenantContext<AppTenantInfo>>();
-        context.TenantInfo.Returns(new AppTenantInfo("acme", "acme", "acme"));
-        accessor.MultiTenantContext.Returns(context);
+        var accessor = Substitute.For<ITenantContext<AppTenantInfo, string>>();
+        accessor.TenantInfo.Returns(new AppTenantInfo("acme", "acme", "acme"));
         var handler = new RoleCopiedToTenantsIntegrationEventHandler(
             null!,
             Substitute.For<IHubContext<AppHub>>(),

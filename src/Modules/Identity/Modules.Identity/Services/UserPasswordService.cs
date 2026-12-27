@@ -20,7 +20,7 @@ internal sealed class UserPasswordService(
     IdentityDbContext db,
     IJobService jobService,
     IMailService mailService,
-    IMultiTenantContextAccessor<AppTenantInfo> multiTenantContextAccessor,
+    ITenantContext<AppTenantInfo, string> multiTenantContextAccessor,
     IPasswordHistoryService passwordHistoryService,
     IPasswordExpiryService passwordExpiryService) : IUserPasswordService
 {
@@ -50,7 +50,7 @@ internal sealed class UserPasswordService(
             {
                 ["token"] = token,
                 ["email"] = email,
-                ["tenant"] = multiTenantContextAccessor?.MultiTenantContext?.TenantInfo?.Id,
+                ["tenant"] = multiTenantContextAccessor?.TenantInfo?.Id,
             });
         // The body is sent as text/html, so the link has to be an anchor: a bare URL in an HTML part is
         // not auto-linked by most clients, which is how the reset link reached users as dead text.
@@ -88,7 +88,7 @@ internal sealed class UserPasswordService(
         }
 
         // Raise domain event for password reset
-        var tenantId = multiTenantContextAccessor?.MultiTenantContext?.TenantInfo?.Id;
+        var tenantId = multiTenantContextAccessor?.TenantInfo?.Id;
         user.RecordPasswordChanged(wasReset: true, tenantId);
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -109,7 +109,7 @@ internal sealed class UserPasswordService(
         }
 
         // Raise domain event for password change
-        var tenantId = multiTenantContextAccessor?.MultiTenantContext?.TenantInfo?.Id;
+        var tenantId = multiTenantContextAccessor?.TenantInfo?.Id;
         user.RecordPasswordChanged(wasReset: false, tenantId);
         await db.SaveChangesAsync(cancellationToken);
 
@@ -122,7 +122,7 @@ internal sealed class UserPasswordService(
 
     private void EnsureValidTenant()
     {
-        if (string.IsNullOrWhiteSpace(multiTenantContextAccessor?.MultiTenantContext?.TenantInfo?.Id))
+        if (string.IsNullOrWhiteSpace(multiTenantContextAccessor?.TenantInfo?.Id))
         {
             throw new UnauthorizedException("invalid tenant").Localized("Error.InvalidTenant");
         }

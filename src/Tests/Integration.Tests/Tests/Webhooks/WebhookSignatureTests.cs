@@ -1,3 +1,4 @@
+using Finbuckle.MultiTenant.Extensions;
 using System.Security.Cryptography;
 using System.Text;
 using Finbuckle.MultiTenant;
@@ -181,10 +182,9 @@ public sealed class WebhookSignatureTests
 
         // Set Finbuckle tenant context INLINE (AsyncLocal must not cross an awaited helper, else the
         // DbContext filter sees a null TenantInfo). The job sets its own context too; this guards this scope.
-        var tenant = await sp.GetRequiredService<IMultiTenantStore<AppTenantInfo>>()
+        var tenant = await sp.GetRequiredService<IMultiTenantStore<AppTenantInfo, string>>()
             .GetAsync(TestConstants.RootTenantId);
-        sp.GetRequiredService<IMultiTenantContextSetter>()
-            .MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        sp.BeginTenantScope<string>(tenant ?? throw new InvalidOperationException("Test tenant was not found."));
 
         var job = sp.GetRequiredService<WebhookDispatchJob>();
         await job.DispatchAsync(
