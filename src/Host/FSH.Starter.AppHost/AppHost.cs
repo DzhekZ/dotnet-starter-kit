@@ -133,7 +133,7 @@ var api = builder.AddDotnetProject($"{appPrefix}-api", "../FSH.Starter.Api/FSH.S
     .WaitForCompletion(s3Init)
     .WaitForCompletion(migrator)
     //.WaitForCompletion(demoSeeder)
-    .WaitForCompletion(papercut)
+    .WaitFor(papercut)
     .WithExternalHttpEndpoints()
     .WithEnvironment("DatabaseOptions__Provider", "POSTGRESQL")
     .WithEnvironment("DatabaseOptions__ConnectionString", apiPgConnection)
