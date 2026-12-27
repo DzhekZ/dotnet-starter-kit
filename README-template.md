@@ -122,6 +122,45 @@ This project shipped with sensible defaults. Before production:
 - [ ] **Container registry & infra** — set your registry and review bucket / database names
       in `deploy/terraform/apps/starter/**/variables.tf` and `terraform.tfvars`.
 
+## Security checks before public deployment
+
+Run the API with the effective environment set to `Production`. Startup requires
+`CorsOptions:AllowAll=false`, security headers and rate limiting enabled, and
+`OpenApiOptions:Enabled=false`. Set `FrontendOptions:DefaultOrigin` and the entries in
+both origin lists to canonical HTTPS origins such as `https://app.example.com`
+(no trailing slash, explicit default port, credentials or path). Configure at least
+one CORS origin. Only list domains you control. Keep the frontend link and CORS
+lists separate. Restart after changing settings.
+
+The generated project excludes the upstream GitHub workflows. Add these checks to
+your CI on pull requests and on a weekly schedule, with access to advisory feeds.
+Block releases on command failures. Integration tests need Docker.
+
+```sh
+dotnet restore src/FSH.Starter.slnx -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -warnaserror
+dotnet test src/FSH.Starter.slnx --no-restore -c Release
+<!--#if (frontend) -->
+npm --prefix clients/admin audit --audit-level=high
+npm --prefix clients/dashboard audit --audit-level=high
+<!--#endif -->
+```
+
+Use the [OWASP Top 10:2025](https://owasp.org/Top10/2025/) as a review checklist.
+The checks below provide partial coverage. Repeat the deployment checks for each new app.
+
+| Risk | Existing checks or controls | Before release |
+| --- | --- | --- |
+| A01 Access control | PermissionEnforcementTests and tenant isolation tests | Test each new resource across roles and tenants |
+| A02 Misconfiguration | ProductionSecurityTests and SecurityHeadersTests | Restrict hosts and trusted proxies, keep management endpoints private, verify SPA headers |
+| A03 Supply chain | NuGet and npm commands above | Scan container images and review dependency changes |
+| A04 Cryptography | JWT options validation and webhook secret protection tests | Enforce TLS, provision unique random secrets and test rotation |
+| A05 Injection | HandlerValidatorPairingTests checks validator presence only | Review SQL parameterization and HTML rendering, enable C# and JS/TS static analysis |
+| A06 Design | RateLimitingTests and upload validation tests | Model abuse of registration, uploads and costly operations |
+| A07 Authentication | AccountLockoutTests, TwoFactorAuthTests and refresh token tests | Rotate bootstrap credentials and require MFA for operators |
+| A08 Integrity | WebhookSignatureTests | Verify artifact provenance and restrict release permissions |
+| A09 Logging and alerting | AuditTenantIsolationTests | Check redaction and trigger a test alert for repeated failed logins |
+| A10 Exceptional conditions | GlobalExceptionHandlerTests | Verify safe errors during database and cache outages |
+
 ## Production (Docker Compose)
 
 ```bash
