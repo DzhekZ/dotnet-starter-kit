@@ -102,12 +102,28 @@ jobs:
           case "$TARGET" in
             Api|DbMigrator)
               dotnet publish "src/Host/FSH.Starter.$TARGET" -c Release -r linux-x64 \
-                /t:PublishContainer -p:ContainerRepository=security-scan -p:ContainerImageTags=ci
+                /t:PublishContainer -p:ContainerImageTags=ci \
+                -p:ContainerArchiveOutputPath="$RUNNER_TEMP/image.tar"
               ;;
-            *) docker build -t security-scan:ci "clients/$TARGET" ;;
+            *)
+              docker build --pull --no-cache -t security-scan:ci "clients/$TARGET"
+              docker save -o "$RUNNER_TEMP/image.tar" security-scan:ci
+              ;;
           esac
-          docker save -o "$RUNNER_TEMP/image.tar" security-scan:ci
       - name: Scan OS and application dependencies
         run: |
           docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" aquasec/trivy:0.77.0 \
-            image --input /image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+            image --input /image.tar --scanners vuln --format json > "$RUNNER_TEMP/trivy.json"
+          jq -r '.Results[] | .Vulnerabilities[]? |
+            [.Severity, .VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "unfixed")] | @tsv' \
+            "$RUNNER_TEMP/trivy.json"
+          jq -e '(.Results | length > 0) and
+            all(.Results[].Vulnerabilities[]?; .Severity != "HIGH" and .Severity != "CRITICAL")' \
+            "$RUNNER_TEMP/trivy.json"
+      - name: Upload image vulnerability report
+        if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-${{ matrix.target }}
+          path: ${{ runner.temp }}/trivy.json
+          retention-days: 7

@@ -15,9 +15,8 @@ RUN dotnet publish src/Host/FSH.Starter.DbMigrator/FSH.Starter.DbMigrator.csproj
     --no-restore \
     -o /publish
 
-# Chiseled on purpose (compose). The csproj ContainerFamily (SDK publish, AWS)
-# is full resolute: chiseled strips libgssapi_krb5, and Npgsql's GSSAPI probe
-# then logs a noisy (benign) load error. See the API Dockerfile.
+# Compose uses the shell-free runtime. SDK publishing uses Azure Linux
+# with libgssapi_krb5 for Npgsql.
 FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled AS runtime
 WORKDIR /app
 COPY --from=build /publish .

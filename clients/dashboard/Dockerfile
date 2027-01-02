@@ -9,7 +9,7 @@ RUN npm run build
 
 FROM nginx:1.31.8-alpine AS runtime
 WORKDIR /usr/share/nginx/html
-RUN apk add --no-cache gettext
+RUN apk upgrade --no-cache && apk add --no-cache gettext-envsubst
 RUN rm -rf ./* /etc/nginx/conf.d/default.conf
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist/ ./
