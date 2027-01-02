@@ -86,7 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [admin, dashboard, Api, DbMigrator]
+        target: [admin, dashboard, Api, DbMigrator, compose-Api, compose-DbMigrator]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -95,7 +95,7 @@ jobs:
         if: matrix.target == 'Api' || matrix.target == 'DbMigrator'
         with:
           global-json-file: global.json
-      - name: Build local image using the SDK or client Dockerfile
+      - name: Build local image using the SDK or Dockerfile
         env:
           TARGET: ${{ matrix.target }}
         run: |
@@ -104,6 +104,12 @@ jobs:
               dotnet publish "src/Host/FSH.Starter.$TARGET" -c Release -r linux-x64 \
                 /t:PublishContainer -p:ContainerImageTags=ci \
                 -p:ContainerArchiveOutputPath="$RUNNER_TEMP/image.tar"
+              ;;
+            compose-*)
+              docker build --pull --no-cache -t security-scan:ci \
+                -f "src/Host/FSH.Starter.${TARGET#compose-}/Dockerfile" .
+              docker run --rm --network none --entrypoint dotnet security-scan:ci --list-runtimes
+              docker save -o "$RUNNER_TEMP/image.tar" security-scan:ci
               ;;
             *)
               docker build --pull --no-cache -t security-scan:ci "clients/$TARGET"

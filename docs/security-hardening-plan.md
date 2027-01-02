@@ -51,9 +51,15 @@
 
 #### Проверка этапа 1 после отправки ветки
 
-Trivy проверяет четыре образа Linux x64. Для API и DbMigrator используется публикация .NET SDK на Azure Linux 4.0, для Admin и Dashboard — клиентские Dockerfile с обновлением пакетов Alpine. Образы Docker Compose на Ubuntu Chiseled собираются отдельно и в эту матрицу не входят. Отчёты `trivy-Api`, `trivy-DbMigrator`, `trivy-admin` и `trivy-dashboard` содержат все уровни серьёзности и доступны в GitHub Actions семь дней. Проверка блокирует High и Critical, включая уязвимости без выпущенного исправления.
+Trivy проверяет шесть образов Linux x64. Отчёты содержат все уровни серьёзности и доступны в GitHub Actions семь дней. Проверка блокирует High и Critical, включая уязвимости без выпущенного исправления.
 
-1. В [Backend CI](../.github/workflows/backend.yml) проверить запуск [Security](../.github/workflows/security.yml) и результаты аудита NuGet, npm, Gitleaks и Trivy. При сбое любой из этих проверок итоговый статус Backend CI должен быть красным, а оба задания публикации должны пропускаться. Trivy проверяет локальные сборки четырёх образов. При публикации SDK собирает серверные образы повторно.
+| Сборка | Базовая система | Отчёты |
+|---|---|---|
+| API и DbMigrator через .NET SDK | Azure Linux 4.0 | `trivy-Api`, `trivy-DbMigrator` |
+| API и DbMigrator через Dockerfile из Compose | Azure Linux 4.0 Distroless Extra | `trivy-compose-Api`, `trivy-compose-DbMigrator` |
+| Admin и Dashboard | Alpine с обновлением пакетов | `trivy-admin`, `trivy-dashboard` |
+
+1. В [Backend CI](../.github/workflows/backend.yml) проверить запуск [Security](../.github/workflows/security.yml) и результаты аудита NuGet, npm, Gitleaks и Trivy. При сбое любой из этих проверок итоговый статус Backend CI должен быть красным, а оба задания публикации должны пропускаться. При публикации SDK собирает серверные образы повторно.
 2. При срабатывании Gitleaks скачать артефакт `gitleaks-locations` в течение семи дней. Проверить каждое совпадение локально по коммиту, файлу и строке. Отозвать действующие секреты, документировать ложные срабатывания по отдельности. Не переносить значения в PR или журналы.
 3. В правилах защиты `develop` и `main` проверить обязательные статусы Backend CI и Frontend CI. В тестовом PR временно добавить шаг `run: exit 1` в задание аудита, проверить запрет слияния, убрать шаг и дождаться успешных проверок.
 4. Проверить [конфигурацию Dependabot](../.github/dependabot.yml) и еженедельные запуски Security и CodeQL после попадания файлов в ветку по умолчанию (`main`). Проверить получение уведомления о сбое GitHub Actions ответственным за репозиторий.

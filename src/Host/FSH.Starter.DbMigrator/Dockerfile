@@ -17,7 +17,7 @@ RUN dotnet publish src/Host/FSH.Starter.DbMigrator/FSH.Starter.DbMigrator.csproj
 
 # Compose uses the shell-free runtime. SDK publishing uses Azure Linux
 # with libgssapi_krb5 for Npgsql.
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-azurelinux4.0-distroless-extra AS runtime
 WORKDIR /app
 COPY --from=build /publish .
 

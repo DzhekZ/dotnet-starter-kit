@@ -18,11 +18,8 @@ RUN dotnet publish src/Host/FSH.Starter.Api/FSH.Starter.Api.csproj \
     -o /publish
 
 # ── Runtime stage ──────────────────────────────────────────────────
-# Chiseled = no shell, no apt, no debugger. Smaller pull + smaller CVE
-# surface. APP_UID (1654) is the non-root user baked into the image.
-# SDK publishing uses Azure Linux for Bash (ECS health checks) and
-# libgssapi_krb5 (Npgsql). Compose uses the shell-free runtime here.
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled AS runtime
+# Distroless Extra includes ICU for localization and runs without a shell.
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-azurelinux4.0-distroless-extra AS runtime
 WORKDIR /app
 COPY --from=build /publish .
 

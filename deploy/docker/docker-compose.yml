@@ -131,7 +131,7 @@ services:
       postgres: { condition: service_healthy }
     environment:
       DOTNET_ENVIRONMENT: Production
-      # The chiseled image has no libgssapi_krb5; Npgsql's default GSS Prefer logs a load failure per start.
+      # The distroless image has no libgssapi_krb5. Skip Npgsql's default GSS probe.
       DatabaseOptions__ConnectionString: Host=postgres;Database=fsh;Username=fsh;Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable
       CachingOptions__Redis: redis,password=${REDIS_PASSWORD}
       # Opt-in Redis namespace; keep it identical on api + migrator (see README "Sharing a Redis server").
@@ -156,7 +156,7 @@ services:
     environment:
       DOTNET_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080
-      # Same chiseled-image reason as the migrator: no libgssapi_krb5, so skip the GSS attempt.
+      # Skip the GSS probe for the same reason as the migrator.
       DatabaseOptions__ConnectionString: Host=postgres;Database=fsh;Username=fsh;Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable
       CachingOptions__Redis: redis,password=${REDIS_PASSWORD}
       CachingOptions__KeyPrefix: ${FSH_REDIS_KEY_PREFIX:-}
