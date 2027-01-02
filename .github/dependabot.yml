@@ -1,0 +1,24 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /src
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directories:
+      - /clients/admin
+      - /clients/dashboard
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directories:
+      - /clients/admin
+      - /clients/dashboard
+      - /src/Host/FSH.Starter.Api
+      - /src/Host/FSH.Starter.DbMigrator
+    schedule:
+      interval: weekly

@@ -1,10 +1,6 @@
 name: Backend CI
 
-# Backend pipeline. Only does real work when backend code changed (src/**,
-# central build props, global.json, coverage settings, or this file). A
-# client-only PR still triggers the workflow but every heavy job is skipped —
-# the always-running "Backend CI" gate job reports green so required status
-# checks resolve. SDK is pinned via global.json (GA, no preview channel).
+# Security checks run for every change. Backend builds and tests are path-filtered.
 
 on:
   push:
@@ -25,7 +21,6 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
 
 env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
@@ -33,7 +28,13 @@ env:
   DOTNET_NOLOGO: true
 
 jobs:
+  security:
+    uses: ./.github/workflows/security.yml
+
   changes:
+    permissions:
+      contents: read
+      pull-requests: read
     name: Detect changes
     runs-on: ubuntu-latest
     outputs:
@@ -78,21 +79,6 @@ jobs:
 
       - name: Build
         run: dotnet build src/FSH.Starter.slnx -c Release --no-restore -warnaserror
-
-      # Gate on DIRECT vulnerable packages (the ones we control). Transitive
-      # advisories are surfaced but not blocking — they often can't be fixed
-      # without an upstream bump.
-      - name: Audit dependencies for known vulnerabilities
-        run: |
-          if dotnet list src/FSH.Starter.slnx package --vulnerable 2>&1 | tee vuln-direct.txt | grep -q 'has the following vulnerable'; then
-            echo "::error::Direct package(s) with known vulnerabilities detected — see log."
-            cat vuln-direct.txt
-            exit 1
-          fi
-          echo "No direct vulnerable packages."
-          echo "::group::Transitive advisories (informational)"
-          dotnet list src/FSH.Starter.slnx package --vulnerable --include-transitive 2>&1 | tee vuln-transitive.txt || true
-          echo "::endgroup::"
 
       - name: Run unit tests with coverage
         run: |
@@ -282,8 +268,11 @@ jobs:
           awk "BEGIN { exit !(${LINE} >= ${MIN_LINE}) }" || { echo "::error::Line coverage ${LINE}% is below the ${MIN_LINE}% floor"; exit 1; }
 
   publish-dev-containers:
+    permissions:
+      contents: read
+      packages: write
     name: Publish Dev Containers
-    needs: [changes, test, integration-test]
+    needs: [security, changes, test, integration-test]
     if: needs.changes.outputs.backend == 'true' && github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
@@ -329,7 +318,7 @@ jobs:
 
   publish-release:
     name: Publish Release (NuGet + Containers)
-    needs: [changes, test, integration-test]
+    needs: [security, changes, test, integration-test]
     if: |
       (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch') ||
       startsWith(github.ref, 'refs/tags/v')
@@ -432,12 +421,12 @@ jobs:
   # job it depends on actually failed or was cancelled — skipped is fine.
   backend-ci:
     name: Backend CI
-    needs: [changes, test, integration-test, migrator-smoke, coverage]
+    needs: [security, changes, test, integration-test, migrator-smoke, coverage]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Fail if a required backend job failed
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        if: ${{ needs.security.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: |
           echo "::error::A required backend job failed or was cancelled."
           exit 1
