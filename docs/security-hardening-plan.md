@@ -19,7 +19,7 @@
 |---|---|---|---|---|---|---|
 | 1 | GitHub и зависимости | Критический | `security/ci` | Частично выполнен | [#12](https://github.com/DzhekZ/dotnet-starter-kit/pull/12) | 1–2 |
 | 2 | Production | Критический | `security/production` | Выполнен локально | — | 1–2 |
-| 3 | Аутентификация и права | Критический | `security/identity` | Выполнен | [#18](https://github.com/DzhekZ/dotnet-starter-kit/pull/18) | 2–3 |
+| 3 | Аутентификация и права | Критический | `security/identity` | Выполнен | [#18](https://github.com/DzhekZ/dotnet-starter-kit/pull/18), [#19](https://github.com/DzhekZ/dotnet-starter-kit/pull/19) | 2–3 |
 | 4 | Изоляция арендаторов | Критический | `security/tenant-isolation` | Запланирован | — | 2–3 |
 | 5 | API и React | Высокий | `security/api-clients` | Запланирован | — | 2–4 |
 | 6 | Docker и инфраструктура | Высокий | `security/infrastructure` | Запланирован | — | 1–2 |
