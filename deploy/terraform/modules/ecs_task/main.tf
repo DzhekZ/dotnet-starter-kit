@@ -34,13 +34,25 @@ resource "aws_security_group" "this" {
   })
 }
 
-resource "aws_vpc_security_group_egress_rule" "all" {
+resource "aws_vpc_security_group_egress_rule" "https" {
+  for_each          = var.https_egress_cidrs
   security_group_id = aws_security_group.this.id
-  description       = "Allow all outbound traffic"
-  ip_protocol       = "-1"
-  cidr_ipv4         = "0.0.0.0/0"
+  description       = "TLS to AWS services and external APIs"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  cidr_ipv4         = each.value
+  tags              = var.tags
+}
 
-  tags = var.tags
+resource "aws_vpc_security_group_egress_rule" "data" {
+  for_each          = { postgres = 5432, redis = 6379 }
+  security_group_id = aws_security_group.this.id
+  ip_protocol       = "tcp"
+  from_port         = each.value
+  to_port           = each.value
+  cidr_ipv4         = var.vpc_cidr_block
+  tags              = var.tags
 }
 
 ################################################################################

@@ -28,12 +28,11 @@ COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist/ ./
 COPY docker/config.json.template /etc/fsh/config.json.template
 COPY docker/docker-entrypoint.sh /docker-entrypoint.sh
-RUN chmod +x /docker-entrypoint.sh
+RUN chmod +x /docker-entrypoint.sh \
+    && sed -i -e '/^user /d' -e 's@^pid[[:space:]].*@pid /tmp/nginx.pid;@' /etc/nginx/nginx.conf \
+    && touch config.json \
+    && chown nginx:nginx config.json /var/cache/nginx
 
-# Non-root: the nginx alpine image includes the `nginx` user (uid 101).
-# We do NOT switch to it here because the upstream image's master process
-# needs root to bind :80; nginx will fork workers as the `nginx` user on
-# its own per its default config.
-
+USER nginx
 EXPOSE 80
 ENTRYPOINT ["/docker-entrypoint.sh"]

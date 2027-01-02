@@ -3,6 +3,26 @@
 Terraform root config for the FullStackHero Starter Kit on AWS. Composes the
 shared modules in `../../modules`.
 
+## Required inputs and migration
+
+Before deploying an existing stack, review the plan for ALB replacement, DNS
+changes and deletion protection. The ALB defaults to private subnets and accepts
+HTTPS only. Remove the old `enable_https` setting. Supply these values with the
+environment's variable file or `TF_VAR_*` variables.
+
+- Set `domain_name` to the ALB origin hostname and `acm_certificate_arn` to a
+  matching regional certificate. Point that hostname to the ALB in DNS.
+- Set `https_egress_cidrs` to approved IPv4 networks for registry pulls, storage,
+  logging, secrets and external APIs. Include the networks of any required VPC
+  endpoints. Verify both ECS tasks can start. PostgreSQL and Redis use TCP 5432
+  and 6379 inside the VPC. Other protocols require separate rules.
+- For any CloudFront distribution supply `cloudfront_web_acl_arn` for a global
+  WAFv2 ACL in us-east-1. The regional ALB ACL cannot serve this purpose.
+- For external browser access set `public_alb = true` and provide
+  `alb_client_cidrs`. For `enable_api_cloudfront = true` allow CloudFront
+  origin-facing networks and keep their ranges current. Private ALBs require
+  network access from the browser even when the SPA is served by CloudFront.
+
 What it provisions:
 
 - **API** — ECS Fargate service behind an ALB (+ WAF, RDS PostgreSQL, ElastiCache Redis, app S3 bucket).

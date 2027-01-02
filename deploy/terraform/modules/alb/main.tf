@@ -41,45 +41,10 @@ resource "aws_lb" "this" {
 }
 
 ################################################################################
-# HTTP Listener
-################################################################################
-
-resource "aws_lb_listener" "http" {
-  load_balancer_arn = aws_lb.this.arn
-  port              = 80
-  protocol          = "HTTP"
-
-  default_action {
-    type = var.enable_https ? "redirect" : "fixed-response"
-
-    dynamic "redirect" {
-      for_each = var.enable_https ? [1] : []
-      content {
-        port        = "443"
-        protocol    = "HTTPS"
-        status_code = "HTTP_301"
-      }
-    }
-
-    dynamic "fixed_response" {
-      for_each = var.enable_https ? [] : [1]
-      content {
-        content_type = "text/plain"
-        message_body = "Not configured"
-        status_code  = "404"
-      }
-    }
-  }
-
-  tags = var.tags
-}
-
-################################################################################
-# HTTPS Listener (Optional)
+# HTTPS listener
 ################################################################################
 
 resource "aws_lb_listener" "https" {
-  count = var.enable_https ? 1 : 0
 
   load_balancer_arn = aws_lb.this.arn
   port              = 443
@@ -105,8 +70,8 @@ resource "aws_lb_listener" "https" {
 ################################################################################
 
 resource "aws_lb_listener_certificate" "additional" {
-  for_each = var.enable_https ? toset(var.additional_certificate_arns) : []
+  for_each = toset(var.additional_certificate_arns)
 
-  listener_arn    = aws_lb_listener.https[0].arn
+  listener_arn    = aws_lb_listener.https.arn
   certificate_arn = each.value
 }

@@ -180,7 +180,8 @@ resource "aws_cloudfront_origin_access_control" "this" {
 ################################################################################
 
 resource "aws_cloudfront_distribution" "this" {
-  count = var.enable_cloudfront ? 1 : 0
+  web_acl_id = var.cloudfront_web_acl_arn
+  count      = var.enable_cloudfront ? 1 : 0
 
   enabled             = true
   comment             = var.cloudfront_comment != "" ? var.cloudfront_comment : "Public assets for ${aws_s3_bucket.this.bucket}"

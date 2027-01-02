@@ -162,3 +162,7 @@ variable "tags" {
   description = "Tags applied to all resources."
   default     = {}
 }
+
+variable "cloudfront_web_acl_arn" {
+  type = string
+}

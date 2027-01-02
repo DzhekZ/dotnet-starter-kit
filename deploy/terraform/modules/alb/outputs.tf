@@ -18,19 +18,14 @@ output "zone_id" {
   value       = aws_lb.this.zone_id
 }
 
-output "http_listener_arn" {
-  description = "The ARN of the HTTP listener"
-  value       = aws_lb_listener.http.arn
-}
-
 output "https_listener_arn" {
-  description = "The ARN of the HTTPS listener (if enabled)"
-  value       = var.enable_https ? aws_lb_listener.https[0].arn : null
+  description = "The ARN of the HTTPS listener"
+  value       = aws_lb_listener.https.arn
 }
 
 output "listener_arn" {
-  description = "The ARN of the primary listener (HTTPS if enabled, otherwise HTTP)"
-  value       = var.enable_https ? aws_lb_listener.https[0].arn : aws_lb_listener.http.arn
+  description = "The ARN of the primary listener"
+  value       = aws_lb_listener.https.arn
 }
 
 output "arn_suffix" {

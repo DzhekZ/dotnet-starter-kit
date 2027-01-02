@@ -15,6 +15,11 @@ COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist/ ./
 COPY docker/config.json.template /etc/fsh/config.json.template
 COPY docker/docker-entrypoint.sh /docker-entrypoint.sh
-RUN chmod +x /docker-entrypoint.sh
+RUN chmod +x /docker-entrypoint.sh \
+    && sed -i -e '/^user /d' -e 's@^pid[[:space:]].*@pid /tmp/nginx.pid;@' /etc/nginx/nginx.conf \
+    && touch config.json \
+    && chown nginx:nginx config.json /var/cache/nginx
+
+USER nginx
 EXPOSE 80
 ENTRYPOINT ["/docker-entrypoint.sh"]

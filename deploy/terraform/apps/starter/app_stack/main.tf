@@ -18,15 +18,7 @@ locals {
   # Run as a one-shot ECS task (apply / apply --seed) by the deploy scripts.
   migrator_container_image = "${var.container_registry}/${var.migrator_image_name}:${var.container_image_tag}"
 
-  # Public origin of the API (no /api suffix) — used for the app OriginUrl and
-  # as the apiBase the React SPAs read from their runtime config.json. HTTPS via
-  # a custom domain when set, else via the API CloudFront distribution (free
-  # *.cloudfront.net cert), else plain HTTP on the ALB.
-  api_origin = (
-    var.enable_https && var.domain_name != null ? "https://${var.domain_name}" :
-    var.enable_api_cloudfront ? "https://${one(aws_cloudfront_distribution.api[*].domain_name)}" :
-    "http://${module.alb.dns_name}"
-  )
+  api_origin = var.enable_api_cloudfront ? "https://${one(aws_cloudfront_distribution.api[*].domain_name)}" : "https://${var.domain_name}"
 }
 
 ################################################################################
@@ -82,30 +74,23 @@ resource "aws_security_group" "alb" {
   })
 }
 
-resource "aws_vpc_security_group_ingress_rule" "alb_http" {
-  security_group_id = aws_security_group.alb.id
-  description       = "HTTP from anywhere"
-  from_port         = 80
-  to_port           = 80
-  ip_protocol       = "tcp"
-  cidr_ipv4         = "0.0.0.0/0"
-}
-
 resource "aws_vpc_security_group_ingress_rule" "alb_https" {
-  count             = var.enable_https ? 1 : 0
+  for_each          = var.public_alb ? var.alb_client_cidrs : toset([var.vpc_cidr_block])
   security_group_id = aws_security_group.alb.id
-  description       = "HTTPS from anywhere"
+  description       = "HTTPS from approved clients"
   from_port         = 443
   to_port           = 443
   ip_protocol       = "tcp"
-  cidr_ipv4         = "0.0.0.0/0"
+  cidr_ipv4         = each.value
 }
 
-resource "aws_vpc_security_group_egress_rule" "alb_all" {
-  security_group_id = aws_security_group.alb.id
-  description       = "All outbound traffic"
-  ip_protocol       = "-1"
-  cidr_ipv4         = "0.0.0.0/0"
+resource "aws_vpc_security_group_egress_rule" "alb_api" {
+  security_group_id            = aws_security_group.alb.id
+  description                  = "API targets only"
+  ip_protocol                  = "tcp"
+  from_port                    = var.api_container_port
+  to_port                      = var.api_container_port
+  referenced_security_group_id = module.api_service.security_group_id
 }
 
 ################################################################################
@@ -116,10 +101,10 @@ module "alb" {
   source = "../../../modules/alb"
 
   name              = "${local.name_prefix}-alb"
-  subnet_ids        = module.network.public_subnet_ids
+  internal          = !var.public_alb
+  subnet_ids        = var.public_alb ? module.network.public_subnet_ids : module.network.private_subnet_ids
   security_group_id = aws_security_group.alb.id
 
-  enable_https    = var.enable_https
   certificate_arn = var.acm_certificate_arn
   ssl_policy      = var.ssl_policy
 
@@ -158,7 +143,8 @@ module "waf" {
 ################################################################################
 
 module "app_s3" {
-  source = "../../../modules/s3_bucket"
+  cloudfront_web_acl_arn = var.cloudfront_web_acl_arn
+  source                 = "../../../modules/s3_bucket"
 
   name               = var.app_s3_bucket_name
   force_destroy      = var.environment == "dev" ? true : false
@@ -206,8 +192,9 @@ module "app_s3" {
 ################################################################################
 
 module "dashboard_site" {
-  count  = var.enable_dashboard_site ? 1 : 0
-  source = "../../../modules/static_site"
+  cloudfront_web_acl_arn = var.cloudfront_web_acl_arn
+  count                  = var.enable_dashboard_site ? 1 : 0
+  source                 = "../../../modules/static_site"
 
   name          = var.dashboard_s3_bucket_name
   force_destroy = var.environment == "dev"
@@ -229,8 +216,9 @@ module "dashboard_site" {
 }
 
 module "admin_site" {
-  count  = var.enable_admin_site ? 1 : 0
-  source = "../../../modules/static_site"
+  cloudfront_web_acl_arn = var.cloudfront_web_acl_arn
+  count                  = var.enable_admin_site ? 1 : 0
+  source                 = "../../../modules/static_site"
 
   name          = var.admin_s3_bucket_name
   force_destroy = var.environment == "dev"
@@ -253,9 +241,8 @@ module "admin_site" {
 }
 
 ################################################################################
-# API CloudFront — HTTPS in front of the (HTTP-only) ALB without a custom
-# domain. Viewer↔CloudFront is HTTPS on the free *.cloudfront.net cert; the
-# CloudFront↔ALB hop stays HTTP inside AWS. Dynamic API: no caching, forward
+# API CloudFront uses HTTPS to the ALB's certified DNS name.
+# Dynamic API: no caching, forward
 # everything (incl. Authorization) via the managed AllViewerExceptHostHeader.
 ################################################################################
 
@@ -270,19 +257,20 @@ data "aws_cloudfront_origin_request_policy" "all_viewer_except_host" {
 }
 
 resource "aws_cloudfront_distribution" "api" {
+  web_acl_id  = var.cloudfront_web_acl_arn
   count       = var.enable_api_cloudfront ? 1 : 0
   enabled     = true
   comment     = "${local.name_prefix} API (ALB origin)"
   price_class = var.frontend_cloudfront_price_class
 
   origin {
-    domain_name = module.alb.dns_name
+    domain_name = var.domain_name
     origin_id   = "alb"
 
     custom_origin_config {
       http_port              = 80
       https_port             = 443
-      origin_protocol_policy = "http-only"
+      origin_protocol_policy = "https-only"
       origin_ssl_protocols   = ["TLSv1.2"]
     }
   }
@@ -319,7 +307,7 @@ locals {
   # CloudFront (cross-origin from the API), so they must be allow-listed.
   cors_allowed_origins = compact(concat(
     [local.admin_url, local.dashboard_url],
-    var.enable_https && var.domain_name != null ? ["https://${var.domain_name}"] : [],
+    var.domain_name != null ? ["https://${var.domain_name}"] : [],
     var.api_extra_cors_origins,
   ))
 
@@ -333,7 +321,7 @@ locals {
     || var.enable_dashboard_site
     || var.admin_url != null
     || var.dashboard_url != null
-    || (var.enable_https && var.domain_name != null)
+    || (var.domain_name != null)
     || length(var.api_extra_cors_origins) > 0
   )
 
@@ -590,7 +578,8 @@ module "redis" {
 ################################################################################
 
 module "api_service" {
-  source = "../../../modules/ecs_service"
+  https_egress_cidrs = var.https_egress_cidrs
+  source             = "../../../modules/ecs_service"
 
   name            = "${var.environment}-api"
   region          = var.region
@@ -606,7 +595,7 @@ module "api_service" {
   subnet_ids       = module.network.private_subnet_ids
   assign_public_ip = false
 
-  listener_arn           = var.enable_https ? module.alb.https_listener_arn : module.alb.http_listener_arn
+  listener_arn           = module.alb.https_listener_arn
   listener_rule_priority = 10
   path_patterns          = ["/api/*", "/scalar*", "/health*", "/swagger*", "/openapi*"]
 
@@ -693,8 +682,10 @@ module "api_service" {
 ################################################################################
 
 module "migrator" {
-  count  = var.enable_migrator ? 1 : 0
-  source = "../../../modules/ecs_task"
+  https_egress_cidrs = var.https_egress_cidrs
+  vpc_cidr_block     = module.network.vpc_cidr_block
+  count              = var.enable_migrator ? 1 : 0
+  source             = "../../../modules/ecs_task"
 
   name            = "${var.environment}-db-migrator"
   region          = var.region
