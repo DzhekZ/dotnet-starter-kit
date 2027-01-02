@@ -1,0 +1,53 @@
+name: CI failure notifications
+
+on:
+  workflow_run:
+    workflows: [Backend CI, Frontend CI, CodeQL Analysis, Security, Template Smoke Test]
+    types: [completed]
+
+permissions:
+  issues: write
+
+jobs:
+  notify:
+    if: contains(fromJSON('["failure","timed_out","startup_failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: failure-notification-${{ github.event.workflow_run.id }}
+    steps:
+      # workflow_run can have write access after a fork PR. Never check out
+      # the triggering ref, execute artifacts, or interpolate PR text here.
+      - name: Report failed run in GitHub Issues
+        uses: actions/github-script@v8
+        env:
+          RECIPIENT: ${{ vars.CI_FAILURE_RECIPIENT }}
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const { owner, repo } = context.repo;
+            const recipient = process.env.RECIPIENT?.trim() ||
+              (context.payload.repository.owner.type === 'User' ? owner : '');
+            if (recipient && !/^[a-z0-9-]+(?:\/[a-z0-9-]+)?$/i.test(recipient)) {
+              core.setFailed('CI_FAILURE_RECIPIENT must be a GitHub login or org/team without @');
+              return;
+            }
+            const title = `[CI] ${run.name} failed (run ${run.id})`;
+            const url = `${process.env.GITHUB_SERVER_URL}/${owner}/${repo}/actions/runs/${run.id}/attempts/${run.run_attempt}`;
+            const body = [
+              recipient && `@${recipient}`,
+              `[${run.name} · attempt ${run.run_attempt}](${url}) ended with \`${run.conclusion}\`.`,
+              `Event: \`${run.event}\` · Commit: \`${run.head_sha}\``,
+            ].filter(Boolean).join('\n\n');
+
+            const issues = github.rest.issues;
+            for await (const { data } of github.paginate.iterator(issues.listForRepo, {
+              owner, repo, state: 'open', per_page: 100,
+            })) {
+              const prior = data.find(issue => !issue.pull_request &&
+                issue.user?.login === 'github-actions[bot]' && issue.title === title);
+              if (prior) {
+                await issues.createComment({ owner, repo, issue_number: prior.number, body });
+                return;
+              }
+            }
+            await issues.create({ owner, repo, title, body });
