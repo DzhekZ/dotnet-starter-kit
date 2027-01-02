@@ -162,6 +162,8 @@ services:
       # The API Dockerfile specifies ASPNETCORE_URLS. Clear the base image's
       # competing port setting so Kestrel only sees one binding.
       ASPNETCORE_HTTP_PORTS: ""
+      # Only the external TLS proxy knows the public HTTPS endpoint.
+      HttpsRedirection__HandledByProxy: "true"
       # Skip the GSS probe for the same reason as the migrator.
       DatabaseOptions__ConnectionString: Host=postgres;Database=fsh;Username=fsh;Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable
       CachingOptions__Redis: redis,password=${REDIS_PASSWORD}

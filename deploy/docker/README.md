@@ -88,6 +88,11 @@ Point four TLS subdomains at the published ports:
 | `app.example.com` | `8082` |
 | `s3.example.com` | `9000` |
 
+Compose sets `HttpsRedirection__HandledByProxy=true` because the API only
+listens on HTTP inside the network. Redirect public HTTP to HTTPS at the
+proxy and keep the API port private. The internal health checks use HTTP.
+Outside Compose the API keeps HTTPS redirection enabled by default.
+
 Terminate TLS at the proxy and overwrite incoming `X-Forwarded-Proto` and
 `X-Forwarded-For` headers. For a dedicated proxy with a stable address, set
 `TrustedProxyOptions__KnownProxies__0` in the API service's environment to

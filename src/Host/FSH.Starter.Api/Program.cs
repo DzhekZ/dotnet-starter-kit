@@ -110,6 +110,7 @@ var app = builder.Build();
 app.UseHeroMultiTenantDatabases();
 app.UseHeroPlatform(p =>
 {
+    p.UseHttpsRedirection = !app.Configuration.GetValue<bool>("HttpsRedirection:HandledByProxy");
     p.MapModules = true;
     p.ServeStaticFiles = true;
     p.UseQuotas = true;

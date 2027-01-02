@@ -21,9 +21,6 @@ public class FshJobFilter : IClientFilter
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        Logger.InfoFormat("Set TenantId and UserId parameters to job {0}.{1}...",
-            context.Job.Method.ReflectedType?.FullName, context.Job.Method.Name);
-
         using var scope = _services.CreateScope();
 
         var httpContextAccessor = scope.ServiceProvider.GetService<IHttpContextAccessor>();
@@ -32,7 +29,7 @@ public class FshJobFilter : IClientFilter
         if (httpContext is null)
         {
             // No HTTP context (e.g. recurring/background job creation) – skip setting tenant/user.
-            Logger.WarnFormat("No HttpContext available for job {0}.{1}; skipping tenant/user parameters.",
+            Logger.DebugFormat("Creating job {0}.{1} outside an HTTP request; no request parameters to copy.",
                 context.Job.Method.ReflectedType?.FullName, context.Job.Method.Name);
             return;
         }
@@ -55,8 +52,7 @@ public class FshJobFilter : IClientFilter
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        Logger.InfoFormat(
-            "Job created with parameters {0}",
-            context.Parameters.Select(x => x.Key + "=" + x.Value).Aggregate((s1, s2) => s1 + ";" + s2));
+        Logger.InfoFormat("Job {0}.{1} created with {2} parameters.",
+            context.Job.Method.ReflectedType?.FullName, context.Job.Method.Name, context.Parameters.Count);
     }
 }
