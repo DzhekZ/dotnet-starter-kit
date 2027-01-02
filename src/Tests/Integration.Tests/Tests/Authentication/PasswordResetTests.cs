@@ -37,6 +37,7 @@ public sealed class PasswordResetTests
         const string oldPassword = TestConstants.DefaultPassword;
         const string newPassword = "NewPa$$word123!";
         await CreateActiveUserAsync(email, oldPassword);
+        var previous = await _auth.GetTokenAsync(email, oldPassword, TestConstants.RootTenantId, TestContext.Current.CancellationToken);
         var encodedToken = await GenerateResetTokenAsync(email);
 
         using var client = _factory.CreateClient();
@@ -48,6 +49,10 @@ public sealed class PasswordResetTests
         // Assert
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+
+        using var refresh = await client.PostAsJsonAsync($"{TestConstants.IdentityBasePath}/token/refresh",
+            new { token = previous.AccessToken, refreshToken = previous.RefreshToken }, TestContext.Current.CancellationToken);
+        refresh.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 
         // The new password authenticates...
         var token = await _auth.GetTokenAsync(email, newPassword, TestConstants.RootTenantId, TestContext.Current.CancellationToken);
@@ -78,13 +83,13 @@ public sealed class PasswordResetTests
         var response = await client.PostAsJsonAsync($"{TestConstants.IdentityBasePath}/reset-password", new { email, password = "Whatever123!", token = garbageToken }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert — request is rejected and, critically, nothing changed.
-        ((int)response.StatusCode).ShouldBeGreaterThanOrEqualTo(400);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var token = await _auth.GetTokenAsync(email, oldPassword, TestConstants.RootTenantId, TestContext.Current.CancellationToken);
         token.AccessToken.ShouldNotBeNullOrWhiteSpace();
     }
 
     [Fact]
-    public async Task ResetPassword_Should_Return404_When_EmailIsUnknown()
+    public async Task ResetPassword_Should_ReturnBadRequest_When_EmailIsUnknown()
     {
         // Arrange
         var garbageToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes("token"));
@@ -96,7 +101,7 @@ public sealed class PasswordResetTests
         var response = await client.PostAsJsonAsync($"{TestConstants.IdentityBasePath}/reset-password", new { email = $"ghost_{Guid.NewGuid():N}@test.com", password = "Whatever123!", token = garbageToken }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     #endregion

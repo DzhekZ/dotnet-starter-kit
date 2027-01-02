@@ -81,6 +81,7 @@ public class AuditingModule : IModule
 
         var group = endpoints
             .MapGroup("api/v{version:apiVersion}/audits")
+            .RequireAuthorization()
             .WithTags("Audits")
             .WithApiVersionSet(apiVersionSet);
 

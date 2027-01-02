@@ -186,6 +186,7 @@ public class IdentityModule : IModule
 
         var group = endpoints
             .MapGroup("api/v{version:apiVersion}/identity")
+            .RequireAuthorization()
             .WithTags("Identity")
             .WithApiVersionSet(apiVersionSet);
 

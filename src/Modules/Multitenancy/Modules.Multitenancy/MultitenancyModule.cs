@@ -216,6 +216,7 @@ public sealed class MultitenancyModule : IModule
             .Build();
 
         var group = endpoints.MapGroup("api/v{version:apiVersion}/tenants")
+            .RequireAuthorization()
             .WithTags("Tenants")
             .WithApiVersionSet(versionSet);
         ChangeTenantActivationEndpoint.Map(group);
