@@ -35,7 +35,7 @@ The HTTP addresses below are for direct health checks behind the TLS proxy.
 
 ```bash
 cp .env.example .env
-$EDITOR .env             # fill JWT_SIGNING_KEY, SEED_ADMIN_PASSWORD, the data-plane passwords, and your four URLs
+$EDITOR .env             # fill FSH_API_HOST, FSH_PROXY_IP, ROOT_ADMIN_EMAIL, JWT_SIGNING_KEY, SEED_ADMIN_PASSWORD, the data-plane passwords, and your four URLs
 
 docker compose up -d --build
 ```
@@ -94,9 +94,9 @@ proxy and keep the API port private. The internal health checks use HTTP.
 Outside Compose the API keeps HTTPS redirection enabled by default.
 
 Terminate TLS at the proxy and overwrite incoming `X-Forwarded-Proto` and
-`X-Forwarded-For` headers. For a dedicated proxy with a stable address, set
-`TrustedProxyOptions__KnownProxies__0` in the API service's environment to
-that address as seen by Kestrel. Restrict direct access to the API port.
+`X-Forwarded-For` headers. Set `FSH_API_HOST` to the API hostname without a port or scheme. Set `FSH_PROXY_IP`
+(`TrustedProxyOptions__KnownProxies__0`) to
+the dedicated proxy address as seen by Kestrel. Restrict direct access to the API port.
 Do not trust a shared gateway that also forwards untrusted traffic.
 
 Make sure the URLs you serve match the `FSH_API_URL` / `FSH_ADMIN_URL` / `FSH_DASHBOARD_URL` you set in `.env` — those values are baked into the frontends' runtime `/config.json` (CORS will fail loudly otherwise). They also drive the origins the API is allowed to put inside password-reset and e-mail-confirmation links, with `FSH_DASHBOARD_URL` as the default target for links the API sends on an operator's behalf.
@@ -111,7 +111,7 @@ Public files (avatars, product images) are served without a signature: the API k
 
 Open `https://admin.example.com`, sign in as:
 
-- **email:** `admin@root.com`
+- **email:** the `ROOT_ADMIN_EMAIL` mailbox you control
 - **tenant:** `root`
 - **password:** whatever you set as `SEED_ADMIN_PASSWORD`
 

@@ -1,4 +1,4 @@
-﻿using FSH.Framework.Eventing;
+using FSH.Framework.Eventing;
 using FSH.Framework.Web;
 using FSH.Framework.Web.Modules;
 using FSH.Modules.Auditing;
@@ -26,20 +26,18 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 if (builder.Environment.IsProduction())
 {
-    static void Require(IConfiguration config, string key)
+    try
     {
-        if (string.IsNullOrWhiteSpace(config[key]))
-        {
-            throw new InvalidOperationException($"Missing required configuration '{key}' in Production.");
-        }
+        FSH.Starter.Api.ProductionSecurity.Validate(builder.Configuration);
+    }
+    catch (InvalidOperationException error)
+    {
+        await Console.Error.WriteLineAsync(error.Message).ConfigureAwait(false);
+        Environment.ExitCode = 1;
+        return;
     }
 
-    var config = builder.Configuration;
-    Require(config, "DatabaseOptions:ConnectionString");
-    Require(config, "CachingOptions:Redis");
-    Require(config, "JwtOptions:SigningKey");
-
-    FSH.Starter.Api.ProductionSecurity.Validate(config);
+    builder.Services.AddExceptionHandler<FSH.Starter.Api.ProductionExceptionHandler>();
 }
 
 builder.Services.AddMediator(o =>
@@ -117,6 +115,18 @@ app.UseHeroPlatform(p =>
     p.MapSseEndpoints = true;
     p.MapRealtime = true;
 });
+
+if (app.Environment.IsProduction())
+{
+    // Match the selected endpoint, including alternate casing and trailing slashes.
+    app.UseWhen(context => context.GetEndpoint()?.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "Readiness",
+        branch => branch.UseHealthChecks(PathString.Empty, new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+        {
+            ResultStatusCodes = { [Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Degraded] = 503 },
+            ResponseWriter = static (context, report) => context.Response.WriteAsJsonAsync(
+                new { status = report.Status.ToString() }, context.RequestAborted)
+        }));
+}
 
 app.MapGet("/", () => Results.Ok(new { message = "hello world!" }))
    .WithTags("PlayGround")

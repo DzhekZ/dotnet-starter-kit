@@ -53,6 +53,8 @@
   <!-- Share configuration with the API so connection strings + tenant options
        stay in lock-step. Production deployments override via env vars. -->
   <ItemGroup>
+    <Compile Include="..\FSH.Starter.Api\ProductionSecurity.cs" Link="ProductionSecurity.cs" />
+    <None Include="..\FSH.Starter.Api\appsettings.Production.json" Link="appsettings.Production.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\FSH.Starter.Api\appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\FSH.Starter.Api\appsettings.Development.json" Link="appsettings.Development.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -109,7 +109,7 @@ internal sealed class UserRoleService(
 
     private bool IsRootTenantAdmin(FshUser user)
     {
-        return user.Email == MultitenancyConstants.Root.EmailAddress
+        return string.Equals(user.Email, multiTenantContextAccessor.TenantInfo?.AdminEmail, StringComparison.OrdinalIgnoreCase)
             && multiTenantContextAccessor?.TenantInfo?.Id == MultitenancyConstants.Root.Id;
     }
 

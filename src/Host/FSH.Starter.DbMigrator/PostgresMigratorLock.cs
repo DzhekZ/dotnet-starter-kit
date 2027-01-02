@@ -57,12 +57,12 @@ internal static partial class PostgresMigratorLock
             {
                 // Server reachable; target database doesn't exist yet. EF
                 // will create it on the first MigrateAsync call.
-                LogTargetDatabaseMissing(logger, ex);
+                LogTargetDatabaseMissing(logger);
                 return;
             }
             catch (Exception ex) when (ex is NpgsqlException or TimeoutException or SocketException)
             {
-                LogPostgresNotReady(logger, ex, attempt, delay.TotalSeconds);
+                LogPostgresNotReady(logger, attempt, delay.TotalSeconds);
                 await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
                 delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 1.5, 10));
             }
@@ -97,7 +97,7 @@ internal static partial class PostgresMigratorLock
         }
         catch (PostgresException ex) when (ex.SqlState == "3D000")
         {
-            LogSkipLockForMissingDb(logger, ex);
+            LogSkipLockForMissingDb(logger);
             await conn.DisposeAsync().ConfigureAwait(false);
             return NoopLock.Instance;
         }
@@ -140,7 +140,7 @@ internal static partial class PostgresMigratorLock
             catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
             {
                 // Best-effort — the connection drop below releases the lock anyway.
-                LogUnlockBestEffortFail(_logger, ex);
+                LogUnlockBestEffortFail(_logger);
             }
             finally
             {
@@ -164,15 +164,15 @@ internal static partial class PostgresMigratorLock
 
     [LoggerMessage(EventId = 2, Level = LogLevel.Information,
         Message = "Postgres reachable but target database doesn't exist yet — EF will create it.")]
-    private static partial void LogTargetDatabaseMissing(ILogger logger, Exception ex);
+    private static partial void LogTargetDatabaseMissing(ILogger logger);
 
     [LoggerMessage(EventId = 3, Level = LogLevel.Information,
         Message = "Postgres not ready (attempt {Attempt}). Retrying in {Delay}s…")]
-    private static partial void LogPostgresNotReady(ILogger logger, Exception ex, int attempt, double delay);
+    private static partial void LogPostgresNotReady(ILogger logger, int attempt, double delay);
 
     [LoggerMessage(EventId = 4, Level = LogLevel.Information,
         Message = "Target database doesn't exist — skipping advisory lock for first-run; EF will create it.")]
-    private static partial void LogSkipLockForMissingDb(ILogger logger, Exception ex);
+    private static partial void LogSkipLockForMissingDb(ILogger logger);
 
     [LoggerMessage(EventId = 5, Level = LogLevel.Information,
         Message = "Acquiring DbMigrator advisory lock (key {Key:X16})…")]
@@ -188,5 +188,5 @@ internal static partial class PostgresMigratorLock
 
     [LoggerMessage(EventId = 8, Level = LogLevel.Debug,
         Message = "Advisory unlock failed; connection close will release the lock.")]
-    private static partial void LogUnlockBestEffortFail(ILogger logger, Exception ex);
+    private static partial void LogUnlockBestEffortFail(ILogger logger);
 }

@@ -75,6 +75,19 @@ if (string.IsNullOrWhiteSpace(builder.Configuration["DatabaseOptions:ConnectionS
     return 1;
 }
 
+if (builder.Environment.IsProduction())
+{
+    try
+    {
+        FSH.Starter.Api.ProductionSecurity.ValidateMigrator(builder.Configuration, cli.Command, cli.SeedAfter || cli.Command == "seed");
+    }
+    catch (InvalidOperationException error)
+    {
+        await Console.Error.WriteLineAsync(error.Message).ConfigureAwait(false);
+        return 1;
+    }
+}
+
 // Mirror the API's mediator registration so module handlers wire correctly —
 // some module DbInitializers depend on services that mediator pipelines build.
 builder.Services.AddMediator(o =>
@@ -180,7 +193,10 @@ try
 
     // Log the connected role + database so a misconfigured low-priv connection string surfaces now,
     // not as "permission denied for schema public" during MigrateAsync.
-    await LogConnectionIdentityAsync(connectionString).ConfigureAwait(false);
+    if (!builder.Environment.IsProduction())
+    {
+        await LogConnectionIdentityAsync(connectionString).ConfigureAwait(false);
+    }
 
     // ── Step 0b — acquire the advisory lock ──────────────────────────────
     // Session-level lock: concurrent runs block here; auto-releases on connection close (no orphan on crash).
@@ -234,7 +250,9 @@ try
                 MultitenancyConstants.Root.Id,
                 MultitenancyConstants.Root.Name,
                 connectionString: string.Empty,
-                MultitenancyConstants.Root.EmailAddress,
+                builder.Environment.IsProduction()
+                    ? FSH.Starter.Api.ProductionSecurity.RootEmail(builder.Configuration)
+                    : MultitenancyConstants.Root.EmailAddress,
                 issuer: MultitenancyConstants.Root.Issuer);
             rootTenant.SetValidity(TimeProvider.System.GetUtcNow().UtcDateTime.AddYears(1));
             await tenantDb.TenantInfo.AddAsync(rootTenant, CancellationToken.None).ConfigureAwait(false);
@@ -317,6 +335,12 @@ try
 catch (Exception ex)
 #pragma warning restore CA1031
 {
+    if (builder.Environment.IsProduction())
+    {
+        await Console.Error.WriteLineAsync("[migrator] Migration failed. Check database access and seed configuration.").ConfigureAwait(false);
+        return 1;
+    }
+
     logger.LogError(ex, "DbMigrator failed");
     await Console.Error.WriteLineAsync($"[migrator] FAILED: {ex.GetType().Name}: {ex.Message}")
         .ConfigureAwait(false);
