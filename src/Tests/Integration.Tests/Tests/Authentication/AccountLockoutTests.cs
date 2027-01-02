@@ -11,7 +11,6 @@ namespace Integration.Tests.Tests.Authentication;
 public sealed class AccountLockoutTests
 {
     private const int MaxFailedAttempts = 5;
-    private const HttpStatusCode HttpLocked = (HttpStatusCode)423;
 
     private readonly FshWebApplicationFactory _factory;
     private readonly AuthHelper _auth;
@@ -26,7 +25,7 @@ public sealed class AccountLockoutTests
     public async Task Login_Should_LockAccount_After_ConsecutiveFailedAttempts()
     {
         using var rootClient = await _auth.CreateRootAdminClientAsync(TestContext.Current.CancellationToken);
-        var (email, _) = await CreateConfirmedUserAsync(rootClient);
+        var (email, password) = await CreateConfirmedUserAsync(rootClient);
 
         // Five wrong-password attempts must all return 401 (generic auth failure).
         for (int attempt = 1; attempt <= MaxFailedAttempts; attempt++)
@@ -36,9 +35,11 @@ public sealed class AccountLockoutTests
                 $"Attempt {attempt} should return 401 before the lockout threshold is crossed.");
         }
 
-        // Subsequent attempts (even with the CORRECT password) must be rejected with 423 Locked.
-        var afterLockout = await AttemptLoginAsync(email, "Test@1234!");
-        afterLockout.StatusCode.ShouldBe(HttpLocked);
+        // Even a correct password must fail without revealing the account's existence.
+        var afterLockout = await AttemptLoginAsync(email, password);
+        afterLockout.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        var unknown = await AttemptLoginAsync($"unknown_{Guid.NewGuid():N}@test.com", password);
+        unknown.StatusCode.ShouldBe(afterLockout.StatusCode);
     }
 
     [Fact]
@@ -57,12 +58,14 @@ public sealed class AccountLockoutTests
         var successResponse = await AttemptLoginAsync(email, password);
         successResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
 
-        // After the reset, another 4 wrong attempts should still only yield 401 — not 423.
+        // Four more failures must leave the account usable.
         // If the counter weren't reset, attempt 2 below would cross the threshold and lock.
         for (int i = 0; i < 4; i++)
         {
             (await AttemptLoginAsync(email, "WrongPassword!1")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         }
+
+        (await AttemptLoginAsync(email, password)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     private async Task<(string Email, string Password)> CreateConfirmedUserAsync(HttpClient rootClient)

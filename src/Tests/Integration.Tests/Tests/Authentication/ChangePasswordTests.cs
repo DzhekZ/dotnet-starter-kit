@@ -35,7 +35,10 @@ public sealed class ChangePasswordTests
         const string oldPassword = TestConstants.DefaultPassword;
         const string newPassword = "NewPa$$word123!";
         await CreateActiveUserAsync(email, oldPassword);
-        using var client = await _auth.CreateAuthenticatedClientAsync(email, oldPassword, TestConstants.RootTenantId, TestContext.Current.CancellationToken);
+        var previous = await _auth.GetTokenAsync(email, oldPassword, TestConstants.RootTenantId, TestContext.Current.CancellationToken);
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("tenant", TestConstants.RootTenantId);
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", previous.AccessToken);
 
         // Act
         var response = await client.PostAsJsonAsync($"{TestConstants.IdentityBasePath}/change-password", new { password = oldPassword, newPassword, confirmNewPassword = newPassword }, cancellationToken: TestContext.Current.CancellationToken);
@@ -43,6 +46,10 @@ public sealed class ChangePasswordTests
         // Assert
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+
+        using var refresh = await client.PostAsJsonAsync($"{TestConstants.IdentityBasePath}/token/refresh",
+            new { token = previous.AccessToken, refreshToken = previous.RefreshToken }, TestContext.Current.CancellationToken);
+        refresh.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 
         var token = await _auth.GetTokenAsync(email, newPassword, TestConstants.RootTenantId, TestContext.Current.CancellationToken);
         token.AccessToken.ShouldNotBeNullOrWhiteSpace();

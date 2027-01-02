@@ -155,6 +155,8 @@ public sealed class FshWebApplicationFactory : WebApplicationFactory<Program>, I
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
+                // Match the production route inventory (no development docs).
+                ["OpenApiOptions:Enabled"] = "false",
                 ["DatabaseOptions:Provider"] = "POSTGRESQL",
                 ["DatabaseOptions:ConnectionString"] = _postgres.GetConnectionString(),
                 ["DatabaseOptions:MigrationsAssembly"] = "FSH.Starter.Migrations.PostgreSQL",

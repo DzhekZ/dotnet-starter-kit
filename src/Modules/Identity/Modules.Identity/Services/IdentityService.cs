@@ -199,11 +199,7 @@ public sealed class IdentityService : IIdentityService
         if (_userManager.SupportsUserLockout && await _userManager.IsLockedOutAsync(user))
         {
             _logger.LogWarning("Login attempted for locked account {UserId}", user.Id);
-            throw new CustomException(
-                "Account is temporarily locked due to too many failed login attempts. Try again later.",
-                errors: null,
-                HttpStatusCode.Locked)
-                .Localized<IdentityResources>("Identity.AccountLocked");
+            throw new UnauthorizedException();
         }
 
         if (!await _userManager.CheckPasswordAsync(user, password))

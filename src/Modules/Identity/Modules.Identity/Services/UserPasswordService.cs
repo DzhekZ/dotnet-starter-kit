@@ -10,6 +10,8 @@ using FSH.Modules.Identity.Domain;
 using FSH.Modules.Identity.Localization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+using System.Net;
 using System.Collections.ObjectModel;
 using System.Text;
 
@@ -72,26 +74,26 @@ internal sealed class UserPasswordService(
         EnsureValidTenant();
 
         var user = await userManager.FindByEmailAsync(email);
-        if (user is null)
+        try
         {
-            throw new NotFoundException("user not found").Localized<IdentityResources>("Identity.UserNotFound");
+            token = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(token));
+        }
+        catch (FormatException)
+        {
+            throw ResetFailed();
         }
 
-        token = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(token));
-        var result = await userManager.ResetPasswordAsync(user, token, password);
-
-        if (!result.Succeeded)
+        if (user is null || !(await userManager.ResetPasswordAsync(user, token, password).ConfigureAwait(false)).Succeeded)
         {
-            var errors = result.Errors.Select(e => e.Description).ToList();
-            throw new CustomException("error resetting password", errors)
-                .Localized<IdentityResources>("Identity.ErrorResettingPassword");
+            throw ResetFailed();
         }
 
-        // Raise domain event for password reset
-        var tenantId = multiTenantContextAccessor?.TenantInfo?.Id;
-        user.RecordPasswordChanged(wasReset: true, tenantId);
-        await db.SaveChangesAsync(cancellationToken);
+        await CompletePasswordChangeAsync(user, true, cancellationToken).ConfigureAwait(false);
     }
+
+    private static CustomException ResetFailed() =>
+        new CustomException("error resetting password", [], HttpStatusCode.BadRequest)
+            .Localized<IdentityResources>("Identity.ErrorResettingPassword");
 
     public async Task ChangePasswordAsync(string password, string newPassword, string confirmNewPassword, string userId, CancellationToken cancellationToken = default)
     {
@@ -108,16 +110,30 @@ internal sealed class UserPasswordService(
                 .Localized<IdentityResources>("Identity.FailedToChangePassword");
         }
 
-        // Raise domain event for password change
-        var tenantId = multiTenantContextAccessor?.TenantInfo?.Id;
-        user.RecordPasswordChanged(wasReset: false, tenantId);
-        await db.SaveChangesAsync(cancellationToken);
+        await CompletePasswordChangeAsync(user, false, cancellationToken).ConfigureAwait(false);
 
         // Update password expiry date
         await passwordExpiryService.UpdateLastPasswordChangeDateAsync(userId, cancellationToken);
 
         // Save to history
         await passwordHistoryService.SavePasswordHistoryAsync(userId, cancellationToken);
+    }
+
+    private async Task CompletePasswordChangeAsync(FshUser user, bool wasReset, CancellationToken cancellationToken)
+    {
+        string? tenantId = multiTenantContextAccessor.TenantInfo?.Id;
+        user.RefreshToken = null;
+        user.RefreshTokenExpiryTime = default;
+        user.RecordPasswordChanged(wasReset, tenantId);
+        var sessions = await db.UserSessions.AsTracking()
+            .Where(s => s.UserId == user.Id && !s.IsRevoked)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var session in sessions)
+        {
+            session.Revoke(user.Id, "Password changed", tenantId);
+        }
+
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private void EnsureValidTenant()
