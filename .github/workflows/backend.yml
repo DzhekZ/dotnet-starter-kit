@@ -43,6 +43,8 @@ jobs:
       backend: ${{ github.event_name != 'pull_request' || steps.filter.outputs.backend == 'true' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: dorny/paths-filter@v4
         id: filter
         with:
@@ -61,6 +63,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
@@ -115,6 +119,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
@@ -184,6 +190,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
@@ -228,6 +236,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
@@ -268,17 +278,27 @@ jobs:
           echo "Line coverage: ${LINE}% (floor: ${MIN_LINE}%)"
           awk "BEGIN { exit !(${LINE} >= ${MIN_LINE}) }" || { echo "::error::Line coverage ${LINE}% is below the ${MIN_LINE}% floor"; exit 1; }
 
+  # Run the frontend checks on the exact commit used for a publication.
+  publication-frontend:
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/frontend.yml
+
   publish-dev-containers:
     permissions:
       contents: read
       packages: write
     name: Publish Dev Containers
-    needs: [security, changes, test, integration-test]
-    if: needs.changes.outputs.backend == 'true' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [backend-ci, publication-frontend, security]
+    if: success() && github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
@@ -319,10 +339,12 @@ jobs:
 
   publish-release:
     name: Publish Release (NuGet + Containers)
-    needs: [security, changes, test, integration-test]
+    needs: [backend-ci, publication-frontend, security]
     if: |
-      (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch') ||
-      startsWith(github.ref, 'refs/tags/v')
+      success() && (
+        (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch') ||
+        startsWith(github.ref, 'refs/tags/v')
+      )
     runs-on: ubuntu-latest
     # NuGet Trusted Publishing: the nuget.org policy is tied to this repository, this
     # workflow file (backend.yml) and the `nuget` environment, so all three must stay as
@@ -335,6 +357,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
@@ -350,16 +374,22 @@ jobs:
 
       - name: Determine version
         id: version
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
         run: |
-          if [ "${{ github.event_name }}" == "workflow_dispatch" ] && [ -n "${{ github.event.inputs.version }}" ]; then
-            VERSION="${{ github.event.inputs.version }}"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -n "$REQUESTED_VERSION" ]]; then
+            VERSION="$REQUESTED_VERSION"
           elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF#refs/tags/v}"
           else
             echo "No version specified and not a tag push"
             exit 1
           fi
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Expected a numeric release version with an optional prerelease suffix."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Publishing version: $VERSION"
 
       - name: Restore and Build with version
@@ -417,9 +447,7 @@ jobs:
             -p:ContainerRepository=${{ github.repository_owner }}/fsh-db-migrator \
             -p:ContainerImageTags='"${{ steps.version.outputs.version }};latest"'
 
-  # Single required status check. Always runs (even when the heavy jobs are
-  # skipped on a client-only PR) so branch protection resolves. Fails only if a
-  # job it depends on actually failed or was cancelled — skipped is fine.
+  # Only skip backend work when the path filter explicitly says it is unnecessary.
   backend-ci:
     name: Backend CI
     needs: [security, changes, test, integration-test, migrator-smoke, coverage]
@@ -427,7 +455,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Fail if a required backend job failed
-        if: ${{ needs.security.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        if: |
+          needs.changes.result != 'success' ||
+          needs.security.result != 'success' ||
+          (needs.changes.outputs.backend != 'false' && (
+            needs.test.result != 'success' ||
+            needs.integration-test.result != 'success' ||
+            needs.migrator-smoke.result != 'success' ||
+            needs.coverage.result != 'success'
+          )) ||
+          contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'cancelled')
         run: |
           echo "::error::A required backend job failed or was cancelled."
           exit 1
