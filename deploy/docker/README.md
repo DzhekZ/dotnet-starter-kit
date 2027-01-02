@@ -23,11 +23,15 @@ The compose file does **not** include a reverse proxy or TLS terminator. You bri
 
 ## Prerequisites
 
-- Docker Engine 24+ with the Compose plugin (`docker compose version` should print v2.x).
+- Docker Engine 24+ with the Compose plugin (`docker compose version`).
 - 2 GB free RAM, 5 GB disk for first-run images + builds.
 - Ports 8080–8082, 8025 and 9000 free on the host (or set custom ports in `.env`).
 
-## Five-minute deploy
+## Start the stack
+
+Set `FSH_ADMIN_URL` and `FSH_DASHBOARD_URL` to non-loopback HTTPS origins
+without a path or trailing slash. The production API rejects localhost URLs.
+The HTTP addresses below are for direct health checks behind the TLS proxy.
 
 ```bash
 cp .env.example .env
@@ -36,7 +40,9 @@ $EDITOR .env             # fill JWT_SIGNING_KEY, SEED_ADMIN_PASSWORD, the data-p
 docker compose up -d --build
 ```
 
-First run downloads bases + builds four images (~5 min). Subsequent runs are cached.
+The first run downloads base images and builds four application images.
+The migrator waits for Valkey and the final PostgreSQL TCP listener.
+PostgreSQL's temporary socket during first-time initialization is not sufficient.
 
 > **E-mail is not delivered by default.** With `.env.example` as shipped, every e-mail (confirmation, password reset) goes to the bundled Mailpit catcher on the host, not to the recipient. Before real users sign up, switch to your provider as described in [Reading e-mail](#reading-e-mail).
 
@@ -44,12 +50,15 @@ First run downloads bases + builds four images (~5 min). Subsequent runs are cac
 docker compose logs -f migrator
 ```
 
-Wait until you see something like `[migrator] DbMigrator completed` and the `migrator` container exits 0. `api`, `admin`, `dashboard` start automatically after.
+Check `docker compose ps -a`. Both `migrator` and `rustfs-init` should exit
+with code 0. The API waits for both jobs. Admin and Dashboard wait for the
+migrator, so a running frontend alone does not confirm API readiness.
 
 ## Verify it's healthy
 
 ```bash
 curl -fsS http://localhost:8080/health/live   # API liveness
+curl -fsS http://localhost:8080/health/ready  # API readiness
 curl -fsSI http://localhost:8081/ | head -1   # admin SPA — HTTP/1.1 200 OK
 curl -fsS  http://localhost:8081/config.json  # admin runtime config — shows FSH_API_URL
 curl -fsSI http://localhost:8082/ | head -1   # dashboard SPA
@@ -78,6 +87,12 @@ Point four TLS subdomains at the published ports:
 | `admin.example.com` | `8081` |
 | `app.example.com` | `8082` |
 | `s3.example.com` | `9000` |
+
+Terminate TLS at the proxy and overwrite incoming `X-Forwarded-Proto` and
+`X-Forwarded-For` headers. For a dedicated proxy with a stable address, set
+`TrustedProxyOptions__KnownProxies__0` in the API service's environment to
+that address as seen by Kestrel. Restrict direct access to the API port.
+Do not trust a shared gateway that also forwards untrusted traffic.
 
 Make sure the URLs you serve match the `FSH_API_URL` / `FSH_ADMIN_URL` / `FSH_DASHBOARD_URL` you set in `.env` — those values are baked into the frontends' runtime `/config.json` (CORS will fail loudly otherwise). They also drive the origins the API is allowed to put inside password-reset and e-mail-confirmation links, with `FSH_DASHBOARD_URL` as the default target for links the API sends on an operator's behalf.
 
