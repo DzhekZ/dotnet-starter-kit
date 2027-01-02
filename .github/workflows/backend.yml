@@ -1,10 +1,6 @@
 name: Backend CI
 
-# Backend pipeline. Only does real work when backend code changed (src/**,
-# central build props, global.json, coverage settings, or this file). A
-# client-only PR still triggers the workflow but every heavy job is skipped —
-# the always-running "Backend CI" gate job reports green so required status
-# checks resolve. SDK is pinned via global.json (GA, no preview channel).
+# Security checks run for every change. Backend builds and tests are path-filtered.
 
 on:
   push:
@@ -25,7 +21,6 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
 
 env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
@@ -33,7 +28,13 @@ env:
   DOTNET_NOLOGO: true
 
 jobs:
+  security:
+    uses: ./.github/workflows/security.yml
+
   changes:
+    permissions:
+      contents: read
+      pull-requests: read
     name: Detect changes
     runs-on: ubuntu-latest
     outputs:
@@ -42,6 +43,8 @@ jobs:
       backend: ${{ github.event_name != 'pull_request' || steps.filter.outputs.backend == 'true' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: dorny/paths-filter@v4
         id: filter
         with:
@@ -60,6 +63,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
@@ -78,21 +83,6 @@ jobs:
 
       - name: Build
         run: dotnet build src/FSH.Starter.slnx -c Release --no-restore -warnaserror
-
-      # Gate on DIRECT vulnerable packages (the ones we control). Transitive
-      # advisories are surfaced but not blocking — they often can't be fixed
-      # without an upstream bump.
-      - name: Audit dependencies for known vulnerabilities
-        run: |
-          if dotnet list src/FSH.Starter.slnx package --vulnerable 2>&1 | tee vuln-direct.txt | grep -q 'has the following vulnerable'; then
-            echo "::error::Direct package(s) with known vulnerabilities detected — see log."
-            cat vuln-direct.txt
-            exit 1
-          fi
-          echo "No direct vulnerable packages."
-          echo "::group::Transitive advisories (informational)"
-          dotnet list src/FSH.Starter.slnx package --vulnerable --include-transitive 2>&1 | tee vuln-transitive.txt || true
-          echo "::endgroup::"
 
       - name: Run unit tests with coverage
         run: |
@@ -129,6 +119,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
@@ -189,7 +181,8 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres"
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d fsh_migrator_smoke"
+          --health-start-period 30s
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -197,6 +190,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
@@ -241,6 +236,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
@@ -281,14 +278,27 @@ jobs:
           echo "Line coverage: ${LINE}% (floor: ${MIN_LINE}%)"
           awk "BEGIN { exit !(${LINE} >= ${MIN_LINE}) }" || { echo "::error::Line coverage ${LINE}% is below the ${MIN_LINE}% floor"; exit 1; }
 
+  # Run the frontend checks on the exact commit used for a publication.
+  publication-frontend:
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/frontend.yml
+
   publish-dev-containers:
+    permissions:
+      contents: read
+      packages: write
     name: Publish Dev Containers
-    needs: [changes, test, integration-test]
-    if: needs.changes.outputs.backend == 'true' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [backend-ci, publication-frontend, security]
+    if: success() && github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
@@ -329,10 +339,12 @@ jobs:
 
   publish-release:
     name: Publish Release (NuGet + Containers)
-    needs: [changes, test, integration-test]
+    needs: [backend-ci, publication-frontend, security]
     if: |
-      (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch') ||
-      startsWith(github.ref, 'refs/tags/v')
+      success() && (
+        (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch') ||
+        startsWith(github.ref, 'refs/tags/v')
+      )
     runs-on: ubuntu-latest
     # NuGet Trusted Publishing: the nuget.org policy is tied to this repository, this
     # workflow file (backend.yml) and the `nuget` environment, so all three must stay as
@@ -345,6 +357,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
@@ -360,16 +374,22 @@ jobs:
 
       - name: Determine version
         id: version
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
         run: |
-          if [ "${{ github.event_name }}" == "workflow_dispatch" ] && [ -n "${{ github.event.inputs.version }}" ]; then
-            VERSION="${{ github.event.inputs.version }}"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -n "$REQUESTED_VERSION" ]]; then
+            VERSION="$REQUESTED_VERSION"
           elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF#refs/tags/v}"
           else
             echo "No version specified and not a tag push"
             exit 1
           fi
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Expected a numeric release version with an optional prerelease suffix."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Publishing version: $VERSION"
 
       - name: Restore and Build with version
@@ -427,17 +447,25 @@ jobs:
             -p:ContainerRepository=${{ github.repository_owner }}/fsh-db-migrator \
             -p:ContainerImageTags='"${{ steps.version.outputs.version }};latest"'
 
-  # Single required status check. Always runs (even when the heavy jobs are
-  # skipped on a client-only PR) so branch protection resolves. Fails only if a
-  # job it depends on actually failed or was cancelled — skipped is fine.
+  # Only skip backend work when the path filter explicitly says it is unnecessary.
   backend-ci:
     name: Backend CI
-    needs: [changes, test, integration-test, migrator-smoke, coverage]
+    needs: [security, changes, test, integration-test, migrator-smoke, coverage]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Fail if a required backend job failed
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        if: |
+          needs.changes.result != 'success' ||
+          needs.security.result != 'success' ||
+          (needs.changes.outputs.backend != 'false' && (
+            needs.test.result != 'success' ||
+            needs.integration-test.result != 'success' ||
+            needs.migrator-smoke.result != 'success' ||
+            needs.coverage.result != 'success'
+          )) ||
+          contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'cancelled')
         run: |
           echo "::error::A required backend job failed or was cancelled."
           exit 1

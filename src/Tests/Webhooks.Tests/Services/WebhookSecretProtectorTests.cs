@@ -30,7 +30,7 @@ public sealed class WebhookSecretProtectorTests
     public void Unprotect_Should_RoundTrip_To_Original_Secret()
     {
         var protector = CreateProtector();
-        const string secret = "round-trip-secret-7f3a";
+        string secret = Guid.NewGuid().ToString("N");
 
         var roundTripped = protector.Unprotect(protector.Protect(secret));
 

@@ -117,3 +117,11 @@ variable "tags" {
   description = "Tags applied to created resources."
   default     = {}
 }
+
+variable "vpc_cidr_block" {
+  type = string
+}
+
+variable "https_egress_cidrs" {
+  type = set(string)
+}

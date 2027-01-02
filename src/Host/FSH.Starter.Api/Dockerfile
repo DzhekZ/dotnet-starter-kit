@@ -18,13 +18,8 @@ RUN dotnet publish src/Host/FSH.Starter.Api/FSH.Starter.Api.csproj \
     -o /publish
 
 # ── Runtime stage ──────────────────────────────────────────────────
-# Chiseled = no shell, no apt, no debugger. Smaller pull + smaller CVE
-# surface. APP_UID (1654) is the non-root user baked into the image.
-# This Dockerfile (docker compose) stays chiseled on purpose. The csproj
-# <ContainerFamily>resolute</ContainerFamily> (SDK container publish, used by
-# the AWS deploy) is full resolute because chiseled strips libgssapi_krb5 and
-# Npgsql's GSSAPI probe then logs a noisy (benign) load error in CloudWatch.
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled AS runtime
+# Distroless Extra includes ICU for localization and runs without a shell.
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-azurelinux4.0-distroless-extra AS runtime
 WORKDIR /app
 COPY --from=build /publish .
 

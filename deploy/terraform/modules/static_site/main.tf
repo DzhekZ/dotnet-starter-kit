@@ -101,6 +101,7 @@ data "aws_cloudfront_cache_policy" "disabled" {
 ################################################################################
 
 resource "aws_cloudfront_distribution" "this" {
+  web_acl_id          = var.cloudfront_web_acl_arn
   enabled             = true
   is_ipv6_enabled     = true
   comment             = var.comment != "" ? var.comment : "Static site for ${var.name}"

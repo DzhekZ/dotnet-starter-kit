@@ -30,8 +30,8 @@ variable "owner" {
 
 variable "domain_name" {
   type        = string
-  description = "Domain name for the application (optional)."
-  default     = null
+  nullable    = false
+  description = "DNS name pointing to the ALB and covered by its regional ACM certificate."
 }
 
 ################################################################################
@@ -126,22 +126,54 @@ variable "enable_container_insights" {
 # ALB Variables
 ################################################################################
 
-variable "enable_https" {
-  type        = bool
-  description = "Enable HTTPS on the ALB."
-  default     = false
+variable "https_egress_cidrs" {
+  type        = set(string)
+  nullable    = false
+  description = "Approved IPv4 networks for ECS HTTPS access, including registry, logs, storage and application APIs."
+  validation {
+    condition     = length(var.https_egress_cidrs) > 0 && alltrue([for cidr in var.https_egress_cidrs : can(cidrnetmask(cidr)) && !endswith(cidr, "/0")])
+    error_message = "Supply specific IPv4 destination networks for HTTPS."
+  }
+}
+
+variable "public_alb" {
+  type    = bool
+  default = false
+}
+
+variable "alb_client_cidrs" {
+  type    = set(string)
+  default = []
+  validation {
+    condition     = !var.public_alb || (length(var.alb_client_cidrs) > 0 && alltrue([for cidr in var.alb_client_cidrs : can(cidrnetmask(cidr)) && !endswith(cidr, "/0")]))
+    error_message = "Specify approved client IPv4 networks for a public ALB."
+  }
 }
 
 variable "acm_certificate_arn" {
   type        = string
-  description = "ACM certificate ARN for HTTPS (required if enable_https is true)."
+  nullable    = false
+  description = "Regional ACM certificate for the ALB."
+}
+
+variable "cloudfront_web_acl_arn" {
+  type        = string
   default     = null
+  description = "Global WAFv2 ACL in us-east-1, required for CloudFront."
+  validation {
+    condition     = !(var.enable_api_cloudfront || var.app_s3_enable_cloudfront || var.enable_dashboard_site || var.enable_admin_site) || can(regex("^arn:aws:wafv2:us-east-1:[0-9]{12}:global/webacl/", var.cloudfront_web_acl_arn))
+    error_message = "Supply a CloudFront-scope WAFv2 web ACL ARN."
+  }
 }
 
 variable "enable_api_cloudfront" {
   type        = bool
-  description = "Front the API ALB with a CloudFront distribution for HTTPS without a custom domain (free *.cloudfront.net cert). Ignored when enable_https + domain_name are set."
+  description = "Use CloudFront with a publicly reachable HTTPS ALB origin."
   default     = false
+  validation {
+    condition     = !var.enable_api_cloudfront || var.public_alb
+    error_message = "CloudFront custom origins require public_alb and allowed origin-facing CIDRs."
+  }
 }
 
 variable "ssl_policy" {

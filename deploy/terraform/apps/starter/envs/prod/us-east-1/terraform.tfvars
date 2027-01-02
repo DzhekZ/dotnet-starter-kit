@@ -7,7 +7,7 @@ region      = "us-east-1"
 
 # Configure with your production domain
 # domain_name         = "app.example.com"
-# enable_https        = true
+# public_alb          = true
 # acm_certificate_arn = "arn:aws:acm:us-east-1:ACCOUNT_ID:certificate/CERT_ID"
 
 ################################################################################

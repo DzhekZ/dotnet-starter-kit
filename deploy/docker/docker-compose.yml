@@ -26,7 +26,10 @@ services:
       - pg_data:/var/lib/postgresql
       - ./postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U fsh -d fsh"]
+      # The temporary server used by initdb accepts Unix sockets before
+      # extensions are installed. Wait for the final TCP listener instead.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fsh", "-d", "fsh"]
+      start_period: 30s
       interval: 5s
       timeout: 3s
       retries: 12
@@ -129,9 +132,10 @@ services:
     restart: "no"
     depends_on:
       postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
     environment:
       DOTNET_ENVIRONMENT: Production
-      # The chiseled image has no libgssapi_krb5; Npgsql's default GSS Prefer logs a load failure per start.
+      # The distroless image has no libgssapi_krb5. Skip Npgsql's default GSS probe.
       DatabaseOptions__ConnectionString: Host=postgres;Database=fsh;Username=fsh;Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable
       CachingOptions__Redis: redis,password=${REDIS_PASSWORD}
       # Opt-in Redis namespace; keep it identical on api + migrator (see README "Sharing a Redis server").
@@ -155,8 +159,12 @@ services:
       migrator:   { condition: service_completed_successfully }
     environment:
       DOTNET_ENVIRONMENT: Production
-      ASPNETCORE_URLS: http://+:8080
-      # Same chiseled-image reason as the migrator: no libgssapi_krb5, so skip the GSS attempt.
+      # The API Dockerfile specifies ASPNETCORE_URLS. Clear the base image's
+      # competing port setting so Kestrel only sees one binding.
+      ASPNETCORE_HTTP_PORTS: ""
+      # Only the external TLS proxy knows the public HTTPS endpoint.
+      HttpsRedirection__HandledByProxy: "true"
+      # Skip the GSS probe for the same reason as the migrator.
       DatabaseOptions__ConnectionString: Host=postgres;Database=fsh;Username=fsh;Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable
       CachingOptions__Redis: redis,password=${REDIS_PASSWORD}
       CachingOptions__KeyPrefix: ${FSH_REDIS_KEY_PREFIX:-}

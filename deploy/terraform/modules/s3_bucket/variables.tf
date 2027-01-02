@@ -190,3 +190,7 @@ variable "tags" {
   description = "Tags to apply to the bucket."
   default     = {}
 }
+
+variable "cloudfront_web_acl_arn" {
+  type = string
+}

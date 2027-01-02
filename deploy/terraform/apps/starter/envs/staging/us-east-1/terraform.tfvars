@@ -6,7 +6,7 @@ environment = "staging"
 region      = "us-east-1"
 
 # domain_name         = "staging.example.com"
-# enable_https        = true
+# public_alb          = true
 # acm_certificate_arn = "arn:aws:acm:us-east-1:ACCOUNT_ID:certificate/CERT_ID"
 
 ################################################################################

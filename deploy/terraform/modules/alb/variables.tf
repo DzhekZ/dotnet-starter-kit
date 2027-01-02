@@ -34,7 +34,7 @@ variable "security_group_id" {
 variable "internal" {
   type        = bool
   description = "Whether the ALB is internal."
-  default     = false
+  default     = true
 }
 
 variable "enable_deletion_protection" {
@@ -98,16 +98,10 @@ variable "xff_header_processing_mode" {
 # HTTPS Configuration
 ################################################################################
 
-variable "enable_https" {
-  type        = bool
-  description = "Enable HTTPS listener (requires certificate_arn)."
-  default     = false
-}
-
 variable "certificate_arn" {
   type        = string
   description = "ARN of the default SSL certificate."
-  default     = null
+  nullable    = false
 }
 
 variable "additional_certificate_arns" {

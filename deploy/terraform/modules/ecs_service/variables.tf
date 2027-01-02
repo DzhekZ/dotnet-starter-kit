@@ -409,3 +409,7 @@ variable "tags" {
   description = "Tags to apply to resources."
   default     = {}
 }
+
+variable "https_egress_cidrs" {
+  type = set(string)
+}

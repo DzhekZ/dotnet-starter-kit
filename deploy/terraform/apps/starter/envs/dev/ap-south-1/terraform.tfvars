@@ -48,9 +48,8 @@ dashboard_s3_bucket_name = "dev-fsh-dashboard-aps1"
 admin_s3_bucket_name     = "dev-fsh-admin-aps1"
 dashboard_demo_mode      = true
 
-# HTTPS for the API without a custom domain: front the ALB with CloudFront
-# (free *.cloudfront.net cert) so the HTTPS SPAs can call it (no mixed content).
-enable_api_cloudfront = true
+# Configure a public HTTPS origin and CloudFront client CIDRs before enabling the CDN.
+enable_api_cloudfront = false
 
 ################################################################################
 # Database

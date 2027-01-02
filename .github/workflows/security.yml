@@ -1,0 +1,135 @@
+name: Security
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '20 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  nuget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Audit direct and transitive packages, including feed failures
+        run: |
+          dotnet restore src/FSH.Starter.slnx --force --no-http-cache \
+            -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low \
+            -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+
+  npm:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [admin, dashboard]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - run: npm audit --audit-level=high
+        working-directory: clients/${{ matrix.app }}
+
+  secrets-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan current files independently of historical fingerprints
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo \
+            zricethezav/gitleaks:v8.30.1 dir --redact=100 --gitleaks-ignore-path=/dev/null .
+      - name: Scan Git history without printing findings
+        if: success() || failure()
+        run: |
+          mkdir "$RUNNER_TEMP/leaks"
+          docker run --rm -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/leaks:/reports" -w /repo \
+            zricethezav/gitleaks:v8.30.1 git --redact=100 --log-opts="--all" \
+            --report-format=json --report-path=/reports/findings.json .
+      - name: Keep only finding locations and rule IDs
+        if: failure()
+        run: |
+          jq 'map({RuleID, Commit, File, StartLine})' "$RUNNER_TEMP/leaks/findings.json" > locations.json
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: gitleaks-locations
+          path: locations.json
+          retention-days: 7
+
+  infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Scan infrastructure and Dockerfiles
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" aquasec/trivy:0.77.0 \
+            config --severity HIGH,CRITICAL --exit-code 1 /repo
+
+  images:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [admin, dashboard, Api, DbMigrator, compose-Api, compose-DbMigrator]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        if: matrix.target == 'Api' || matrix.target == 'DbMigrator'
+        with:
+          global-json-file: global.json
+      - name: Build local image using the SDK or Dockerfile
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          case "$TARGET" in
+            Api|DbMigrator)
+              dotnet publish "src/Host/FSH.Starter.$TARGET" -c Release -r linux-x64 \
+                /t:PublishContainer -p:ContainerImageTags=ci \
+                -p:ContainerArchiveOutputPath="$RUNNER_TEMP/image.tar"
+              ;;
+            compose-*)
+              docker build --pull --no-cache -t security-scan:ci \
+                -f "src/Host/FSH.Starter.${TARGET#compose-}/Dockerfile" .
+              docker run --rm --network none --entrypoint dotnet security-scan:ci --list-runtimes
+              docker save -o "$RUNNER_TEMP/image.tar" security-scan:ci
+              ;;
+            *)
+              docker build --pull --no-cache -t security-scan:ci "clients/$TARGET"
+              docker save -o "$RUNNER_TEMP/image.tar" security-scan:ci
+              ;;
+          esac
+      - name: Scan OS and application dependencies
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" aquasec/trivy:0.77.0 \
+            image --input /image.tar --scanners vuln --format json > "$RUNNER_TEMP/trivy.json"
+          jq -r '.Results[] | .Vulnerabilities[]? |
+            [.Severity, .VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "unfixed")] | @tsv' \
+            "$RUNNER_TEMP/trivy.json"
+          jq -e '(.Results | length > 0) and
+            all(.Results[].Vulnerabilities[]?; .Severity != "HIGH" and .Severity != "CRITICAL")' \
+            "$RUNNER_TEMP/trivy.json"
+      - name: Upload image vulnerability report
+        if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-${{ matrix.target }}
+          path: ${{ runner.temp }}/trivy.json
+          retention-days: 7

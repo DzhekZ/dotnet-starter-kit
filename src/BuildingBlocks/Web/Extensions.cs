@@ -248,7 +248,10 @@ public static class Extensions
             app.UseHeroCors();
         }
 
-        app.UseHttpsRedirection();
+        if (options.UseHttpsRedirection)
+        {
+            app.UseHttpsRedirection();
+        }
 
         app.UseHeroSecurityHeaders();
 
@@ -385,6 +388,7 @@ public sealed class FshPlatformOptions
 
 public sealed class FshPipelineOptions
 {
+    public bool UseHttpsRedirection { get; set; } = true;
     public bool UseCors { get; set; } = true;
     public bool UseOpenApi { get; set; } = true;
     public bool ServeStaticFiles { get; set; } = true;
